@@ -4,6 +4,7 @@
 
 import { SPECIES_HUMANO } from './humano.js';
 import { SPECIES_AQUALISH } from './aqualish.js';
+import { SPECIES_DROIDE } from './droide.js';
 import { SPECIES_CODRUJI } from './codrují.js';
 import { SPECIES_JAWA } from './jawa.js';
 import { SPECIES_BOTHANO } from './bothano.js';
@@ -30,6 +31,7 @@ export const SPECIES_DATA = {
   humano:      SPECIES_HUMANO,
   aqualish:    SPECIES_AQUALISH,
   codruji:     SPECIES_CODRUJI,
+  droide:      SPECIES_DROIDE,
   jawa:        SPECIES_JAWA,
   bothano:     SPECIES_BOTHANO,
   cereano:     SPECIES_CEREANO,

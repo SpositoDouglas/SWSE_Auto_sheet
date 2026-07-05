@@ -81,6 +81,7 @@
               <option value="bothano">Bothano</option>
               <option value="cereano">Cereano</option>
               <option value="codruji">Codru-Ji</option>
+              <option value="droide">Dróide (Personalizado)</option>
               <option value="duros">Duros</option>
               <option value="ewok">Ewok</option>
               <option value="gamorreano">Gamorreano</option>
@@ -100,6 +101,28 @@
               <option value="yuuzhanvong">Yuuzhan Vong</option>
               <option value="zabrak">Zabrak</option>
             </select>
+          </div>
+          <div class="field-group span2 droid-config" id="droid-config" style="display:none">
+            <div class="droid-config-fields">
+              <div class="droid-config-field">
+                <label class="field-label" for="droid-degree">GRAU DO DRÓIDE</label>
+                <select class="field-input" id="droid-degree" data-key="droid-degree">
+                  <option value="">— ESCOLHER —</option>
+                  <option value="1">1º Grau (médico, científico)</option>
+                  <option value="2">2º Grau (astromec, técnico)</option>
+                  <option value="3">3º Grau (protocolo, serviço)</option>
+                  <option value="4">4º Grau (combate, segurança)</option>
+                  <option value="5">5º Grau (trabalho, utilidade)</option>
+                </select>
+              </div>
+              <div class="droid-config-field">
+                <label class="field-label" for="droid-size">TAMANHO</label>
+                <select class="field-input" id="droid-size" data-key="droid-size">
+                  <option value="medio">Médio</option>
+                  <option value="pequeno">Pequeno</option>
+                </select>
+              </div>
+            </div>
           </div>
           <div class="field-group span2">
             <label class="field-label">ORIGEM</label>
@@ -301,7 +324,7 @@
                   </div>
                   <div class="def-col">
                     <div class="def-auto" id="fort-ability">—</div>
-                    <span class="def-sub">CON</span>
+                    <span class="def-sub" id="fort-abil-label" title="Dróides aplicam o modificador de Força à Fortitude">CON</span>
                   </div>
                   <div class="def-col">
                     <input class="def-input" id="fort-misc" data-key="fort-misc" type="number" placeholder="0" autocomplete="off">
@@ -563,6 +586,13 @@
         </div>
 
       </div><!-- end description-row -->
+
+      <!-- Droid Systems (Opção 1: Dróide Personalizado) -->
+      <section class="panel droid-systems-panel" id="droid-systems-panel" style="display:none">
+        <h2 class="panel-header">SISTEMAS DE DRÓIDE</h2>
+        <div class="droid-budget" id="droid-budget" aria-live="polite"></div>
+        <div class="droid-systems-body" id="droid-systems-body"></div>
+      </section>
 
       <!-- Equipment Table -->
       <section class="panel equip-table-panel">

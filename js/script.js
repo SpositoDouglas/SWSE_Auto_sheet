@@ -7,6 +7,8 @@ import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
 import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect } from '../src/logic/calculations.js';
+import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_BUDGET } from '../Species/droide.js';
+import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed } from '../src/logic/droid.js';
 
 // ============================================================
 //  STAR WARS SAGA EDITION — FICHA ONLINE
@@ -137,6 +139,15 @@ const SKILLS = [
 
 let activeSpeciesKey      = null;
 let activeSpeciesAutoLangCount = 0;
+
+// ── Dróide Personalizado (Opção 1) ──
+// Grau/tamanho ativos (os ajustes de habilidade já aplicados nos scores) e os
+// sistemas comprados com o orçamento de 1º nível (persistidos em __droidSystems).
+let activeDroidDegree = null;      // '1'..'5' | null
+let activeDroidSize   = 'medio';   // 'medio' | 'pequeno'
+let droidSystems      = [];        // [{cat:'loc'|'app'|'acc', id}]
+
+function isDroid() { return activeSpeciesKey === 'droide'; }
 
 // classLevels: [{classKey:'jedi', level:5}, {classKey:'noble', level:3}]
 // hpByLevel:   [{classKey:'jedi', classLv:1, roll:10, total:13}, ...] index = charLevel-1
@@ -578,33 +589,247 @@ function renderSpeciesTraits(speciesData) {
   body.innerHTML = html;
 }
 
-function applySpecies(newKey) {
-  const oldData = activeSpeciesKey ? SPECIES_DATA[activeSpeciesKey] : null;
-  const newData = newKey           ? SPECIES_DATA[newKey]           : null;
+// Ajuste de habilidades efetivo de uma espécie. Para o dróide os ajustes são
+// dinâmicos (grau + tamanho); para as demais espécies vêm do próprio objeto.
+function resolveSpeciesAdj(key, degree, size) {
+  if (key === 'droide') return droidAbilityAdj(degree, size);
+  return (key && SPECIES_DATA[key]) ? SPECIES_DATA[key].abilityAdj : {};
+}
 
-  const abilities = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
-  abilities.forEach(ab => {
+// Aplica nos inputs de score a diferença entre dois conjuntos de ajustes
+// (mesma mecânica de delta usada desde sempre na troca de espécie).
+function applyAdjDelta(oldAdj, newAdj) {
+  ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(ab => {
     const input = document.getElementById(`${ab}-score`);
     if (!input || input.value === '') return;
-    const oldAdj = (oldData?.abilityAdj[ab]) || 0;
-    const newAdj = (newData?.abilityAdj[ab]) || 0;
-    const delta  = newAdj - oldAdj;
+    const delta = (newAdj[ab] || 0) - (oldAdj[ab] || 0);
     if (delta !== 0) input.value = (parseInt(input.value, 10) || 0) + delta;
   });
+}
+
+function applySpecies(newKey) {
+  const newData = newKey ? SPECIES_DATA[newKey] : null;
+
+  const oldAdj = resolveSpeciesAdj(activeSpeciesKey, activeDroidDegree, activeDroidSize);
+
+  // Ao virar dróide, lê grau/tamanho dos selects (tamanho padrão: Médio)
+  let newDegree = activeDroidDegree, newSize = activeDroidSize;
+  if (newKey === 'droide') {
+    const degSel  = document.getElementById('droid-degree');
+    const sizeSel = document.getElementById('droid-size');
+    newDegree = degSel?.value || null;
+    newSize   = (sizeSel?.value === 'pequeno') ? 'pequeno' : 'medio';
+    if (sizeSel) sizeSel.value = newSize;
+  }
+  applyAdjDelta(oldAdj, resolveSpeciesAdj(newKey, newDegree, newSize));
 
   // Limpa a aptidão de escolha de espécie ao trocar de espécie
   acquiredTalents = acquiredTalents.filter(t => t.treeKey !== '__speciesFeat__');
 
-  activeSpeciesKey = newKey || null;
+  activeSpeciesKey  = newKey || null;
+  activeDroidDegree = newDegree;
+  activeDroidSize   = newSize;
+  if (!isDroid()) droidSystems = [];
 
   const speedInput = document.getElementById('speed');
-  if (speedInput && newData) speedInput.value = newData.speed;
-  else if (speedInput && !newData) speedInput.value = '';
+  if (speedInput) {
+    if (isDroid())    speedInput.value = droidBestSpeed(droidSystems, activeDroidSize);
+    else if (newData) speedInput.value = newData.speed;
+    else              speedInput.value = '';
+  }
 
+  updateDroidUI();
   updateAutoLanguages(newData ? newData.autoLangs : []);
-  renderSpeciesTraits(newData);
+  renderSpeciesTraits(isDroid() ? droidDisplayData() : newData);
+  buildDroidSystemsPanel();
   recalcAll();
   buildBonusFeatsDisplay();
+  scheduleSave();
+}
+
+// ============================================================
+//  DRÓIDE PERSONALIZADO (Opção 1)
+// ============================================================
+
+// Troca de grau/tamanho do dróide: aplica só o delta dos ajustes, como na
+// troca de espécie (restore nunca reaplica — os scores salvos já os incluem).
+function applyDroidConfig(newDegree, newSize) {
+  if (!isDroid()) { activeDroidDegree = newDegree; activeDroidSize = newSize; return; }
+
+  applyAdjDelta(
+    droidAbilityAdj(activeDroidDegree, activeDroidSize),
+    droidAbilityAdj(newDegree, newSize)
+  );
+  activeDroidDegree = newDegree;
+  activeDroidSize   = newSize;
+
+  const speedInput = document.getElementById('speed');
+  if (speedInput) speedInput.value = droidBestSpeed(droidSystems, activeDroidSize);
+
+  renderSpeciesTraits(droidDisplayData());
+  buildDroidSystemsPanel();
+  recalcAll();
+  scheduleSave();
+}
+
+// Objeto "espécie" sintetizado do dróide atual p/ o painel de características.
+function droidDisplayData() {
+  const deg  = DROID_DEGREES[activeDroidDegree];
+  const size = DROID_SIZES[activeDroidSize];
+  const traits = [...SPECIES_DROIDE.traits];
+  if (size) traits.unshift({ name: `Tamanho ${size.label}`, desc: size.note });
+  if (deg)  traits.unshift({ name: deg.label, desc: `Papéis típicos: ${deg.roles}.` });
+  return {
+    name: SPECIES_DROIDE.name,
+    abilityAdj: droidAbilityAdj(activeDroidDegree, activeDroidSize),
+    speed: `${droidBestSpeed(droidSystems, activeDroidSize)} sq`,
+    autoLangs: SPECIES_DROIDE.autoLangs,
+    traits,
+  };
+}
+
+// Mostra/esconde os controles de dróide e trava a Constituição (dróides não
+// têm CON: o campo fica vazio → mod 0 no HP; Fortitude passa a usar FOR).
+function updateDroidUI() {
+  const droid = isDroid();
+
+  const conInput = document.getElementById('con-score');
+  if (conInput) {
+    if (droid && conInput.value !== '') conInput.value = '';
+    conInput.disabled    = droid;
+    conInput.placeholder = droid ? '—' : '';
+    conInput.title       = droid ? 'Dróides não têm valor de Constituição' : '';
+  }
+
+  const cfg = document.getElementById('droid-config');
+  if (cfg) cfg.style.display = droid ? '' : 'none';
+
+  const fortLbl = document.getElementById('fort-abil-label');
+  if (fortLbl) fortLbl.textContent = droid ? 'FOR' : 'CON';
+
+  const sysPanel = document.getElementById('droid-systems-panel');
+  if (sysPanel) sysPanel.style.display = droid ? '' : 'none';
+}
+
+// Painel SISTEMAS DE DRÓIDE (aba Equipamentos & Extras): itens inclusos,
+// adição/remoção por categoria e orçamento de 1000 cr do 1º nível.
+function buildDroidSystemsPanel() {
+  const panel    = document.getElementById('droid-systems-panel');
+  const body     = document.getElementById('droid-systems-body');
+  const budgetEl = document.getElementById('droid-budget');
+  if (!panel || !body || !budgetEl) return;
+
+  if (!isDroid()) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+
+  const sizeKey = activeDroidSize;
+  const size    = DROID_SIZES[sizeKey];
+  const baseLoc = DROID_LOCOMOTION[size.baseLocomotion];
+
+  // ── Orçamento ──
+  const spent     = droidSystemsTotal(droidSystems, sizeKey);
+  const remaining = DROID_BUDGET - spent;
+  const over      = remaining < 0;
+  budgetEl.classList.toggle('over', over);
+  budgetEl.innerHTML =
+    `<span class="droid-budget-item">ORÇAMENTO: <strong>${DROID_BUDGET}</strong> cr</span>` +
+    `<span class="droid-budget-item">GASTO: <strong>${spent}</strong> cr</span>` +
+    `<span class="droid-budget-item${over ? ' droid-budget-danger' : ''}">RESTANTE: <strong>${remaining}</strong> cr</span>` +
+    (over
+      ? `<span class="droid-budget-warn">ATENÇÃO: orçamento de ${DROID_BUDGET} cr excedido — remova sistemas.</span>`
+      : `<span class="droid-budget-hint">Créditos não gastos deste orçamento são perdidos. Fator de custo do tamanho ${size.label}: ×${size.costFactor}.</span>`);
+
+  // Nº do próximo sistema de locomoção (o base do tamanho é o 1º)
+  const nextLocOrdinal = droidSystems.filter(s => s.cat === 'loc').length + 2;
+
+  const groups = [
+    {
+      cat: 'loc', label: 'LOCOMOÇÃO', catalog: DROID_LOCOMOTION,
+      included: `${baseLoc.name} — ${baseLoc.speed[sizeKey]} sq (incluso, tamanho ${size.label})`,
+      optionLabel: (id, item) =>
+        `${item.name} — ${item.speed[sizeKey]} sq · ${droidItemCost({ cat: 'loc', id }, sizeKey, nextLocOrdinal)} cr`,
+      hint: `Sistema adicional inclui a sobretaxa (2º +500, 3º +1000... × fator de custo). Deslocamento da ficha = o maior entre os sistemas.`,
+    },
+    {
+      cat: 'app', label: 'ANEXOS', catalog: DROID_APPENDAGES,
+      included: '2 × Mão (inclusas)',
+      optionLabel: (id, item) => `${item.name} — ${droidItemCost({ cat: 'app', id }, sizeKey)} cr`,
+      hint: 'Anexos determinam como o dróide manipula objetos e o dano desarmado (Tabela 11-4).',
+    },
+    {
+      cat: 'acc', label: 'ACESSÓRIOS', catalog: DROID_ACCESSORIES,
+      included: null,
+      optionLabel: (id, item) => `${item.name} — ${droidItemCost({ cat: 'acc', id }, sizeKey)} cr`,
+      hint: null,
+    },
+  ];
+
+  let html = `
+    <div class="droid-sys-group">
+      <div class="droid-sys-group-header"><span class="droid-sys-group-title">PROCESSADOR</span></div>
+      <div class="droid-sys-included">Processador Heurístico (incluso) — usa perícias não treinadas e armas sem proficiência (−5), e pode interpretar ordens criativamente.</div>
+    </div>`;
+
+  groups.forEach(g => {
+    html += `<div class="droid-sys-group">
+      <div class="droid-sys-group-header">
+        <span class="droid-sys-group-title">${g.label}</span>
+        <label class="sr-only" for="droid-add-sel-${g.cat}">Adicionar em ${g.label}</label>
+        <select class="field-input droid-add-select" id="droid-add-sel-${g.cat}">
+          <option value="">— ADICIONAR SISTEMA —</option>
+          ${Object.entries(g.catalog).map(([id, item]) => `<option value="${id}">${g.optionLabel(id, item)}</option>`).join('')}
+        </select>
+        <button type="button" class="droid-add-btn" data-cat="${g.cat}" title="Adicionar o sistema selecionado">+ ADICIONAR</button>
+      </div>`;
+    if (g.included) html += `<div class="droid-sys-included">${g.included}</div>`;
+    if (g.hint)     html += `<div class="droid-sys-hint">${g.hint}</div>`;
+
+    // Linhas dos sistemas comprados desta categoria
+    let locOrdinal = 1;
+    droidSystems.forEach((item, idx) => {
+      const ordinal = item.cat === 'loc' ? ++locOrdinal : 0; // acompanha a sobretaxa
+      if (item.cat !== g.cat) return;
+      const entry = g.catalog[item.id];
+      if (!entry) return;
+      const cost = droidItemCost(item, sizeKey, ordinal);
+      const speedTxt = item.cat === 'loc' ? ` · ${entry.speed[sizeKey]} sq` : '';
+      html += `<div class="droid-sys-row">
+        <div class="droid-sys-row-main">
+          <span class="droid-sys-row-name">${entry.name}${speedTxt}</span>
+          <span class="droid-sys-row-desc">${entry.desc || ''}</span>
+        </div>
+        <span class="droid-sys-row-cost">${cost} cr</span>
+        <button type="button" class="droid-remove-btn" data-idx="${idx}" title="Remover ${entry.name}" aria-label="Remover ${entry.name}">✕</button>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+
+  body.innerHTML = html;
+
+  body.querySelectorAll('.droid-add-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sel = document.getElementById(`droid-add-sel-${btn.dataset.cat}`);
+      if (!sel || !sel.value) return;
+      droidSystems.push({ cat: btn.dataset.cat, id: sel.value });
+      refreshDroidSystems();
+    });
+  });
+  body.querySelectorAll('.droid-remove-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      droidSystems.splice(parseInt(btn.dataset.idx, 10), 1);
+      refreshDroidSystems();
+    });
+  });
+}
+
+// Após adicionar/remover sistema: deslocamento, painel de traços e save.
+function refreshDroidSystems() {
+  const speedInput = document.getElementById('speed');
+  if (speedInput) speedInput.value = droidBestSpeed(droidSystems, activeDroidSize);
+  renderSpeciesTraits(droidDisplayData());
+  buildDroidSystemsPanel();
+  recalcSpeed();
   scheduleSave();
 }
 
@@ -1081,7 +1306,8 @@ function showClassSelector(mode) {
   if (!actionsEl) return;
 
   const takenKeys = (mode === 'first') ? [] : classLevels.map(e => e.classKey);
-  const allKeys      = Object.keys(ALL_CLASSES).filter(k => !takenKeys.includes(k));
+  // Dróides não podem escolher a classe Jedi (sem conexão com a Força)
+  const allKeys      = Object.keys(ALL_CLASSES).filter(k => !takenKeys.includes(k) && !(isDroid() && k === 'jedi'));
   const baseKeys     = allKeys.filter(k => !ALL_CLASSES[k].prestige);
   const prestigeKeys = allKeys.filter(k =>  ALL_CLASSES[k].prestige);
 
@@ -1171,9 +1397,9 @@ function startLevelUp(classKey, isNew) {
   html += `<span class="hp-roll-label">`;
 
   if (isFirstCharLevel) {
-    html += `Nível 1 — ${cls.name} (d${hitDie}): HP inicial = ${cls.startingHP} + mod CON`;
+    html += `Nível 1 — ${cls.name} (d${hitDie}): HP inicial = ${cls.startingHP}${isDroid() ? ' (dróides não somam CON)' : ' + mod CON'}`;
     html += `</span>`;
-    html += `<div class="hp-roll-auto">HP = <strong>${cls.startingHP + conMod}</strong> (${cls.startingHP} + ${conMod >= 0 ? '+' : ''}${conMod} CON)</div>`;
+    html += `<div class="hp-roll-auto">HP = <strong>${cls.startingHP + conMod}</strong>${isDroid() ? '' : ` (${cls.startingHP} + ${conMod >= 0 ? '+' : ''}${conMod} CON)`}</div>`;
     html += `<button class="hp-confirm-btn" id="hp-confirm-btn">Confirmar</button>`;
     html += `<button class="hp-cancel-btn" id="hp-cancel-btn">Cancelar</button>`;
     html += `<input type="hidden" id="hp-roll-input" value="${cls.startingHP}">`;
@@ -1184,7 +1410,7 @@ function startLevelUp(classKey, isNew) {
     html += label + `</span>`;
     html += `<div class="hp-roll-row">`;
     html += `<input class="hp-roll-input" id="hp-roll-input" type="number" min="1" max="${hitDie}" placeholder="1–${hitDie}" autocomplete="off">`;
-    html += `<span class="hp-roll-plus">+ ${conMod >= 0 ? '+' : ''}${conMod} CON =</span>`;
+    html += `<span class="hp-roll-plus">${isDroid() ? '=' : `+ ${conMod >= 0 ? '+' : ''}${conMod} CON =`}</span>`;
     html += `<span class="hp-roll-total" id="hp-roll-total">?</span>`;
     html += `</div>`;
     html += `<button class="hp-confirm-btn" id="hp-confirm-btn">Confirmar</button>`;
@@ -2450,6 +2676,10 @@ function recalcAbilityMods() {
     if (modEl) modEl.textContent = fmtMod(mod);
   });
 
+  // Dróides não têm CON: testes baseados em Constituição (ex.: Tolerância)
+  // não recebem bônus de habilidade → mod 0 (a Fortitude usa FOR, ver recalcDefenses)
+  if (isDroid()) mods.con = 0;
+
   // Notifica o componente Alpine de Atributos para reler os scores e
   // re-renderizar os modificadores (cobre digitação, espécie, novo, restore).
   document.dispatchEvent(new CustomEvent('scores-changed'));
@@ -2469,10 +2699,14 @@ function recalcDefenses(mods) {
   const classDef    = getBestDefBonus();
   const condPenalty = getConditionEffect().penalty;
 
+  // Dróides aplicam o mod. de FOR à Fortitude (não têm CON); dróides Pequenos
+  // ganham +1 de tamanho na Defesa de Reflexos.
+  const droidRefBonus = isDroid() ? (DROID_SIZES[activeDroidSize]?.refBonus || 0) : 0;
+
   const defMap = [
-    { name: 'fort', abilityKey: 'con', autoId: 'fort-ability', totalId: 'fort-total',
+    { name: 'fort', abilityKey: isDroid() ? 'str' : 'con', autoId: 'fort-ability', totalId: 'fort-total',
       lvId: 'fort-level-bonus', clsAutoId: 'fort-class-auto', miscId: 'fort-misc', clsBonus: classDef.fort },
-    { name: 'ref',  abilityKey: 'dex', autoId: 'ref-ability',  totalId: 'ref-total',
+    { name: 'ref',  abilityKey: 'dex', autoId: 'ref-ability',  totalId: 'ref-total', sizeBonus: droidRefBonus,
       lvId: 'ref-level-bonus',  clsAutoId: 'ref-class-auto',  miscId: 'ref-misc',  clsBonus: classDef.ref  },
     { name: 'will', abilityKey: 'wis', autoId: 'will-ability', totalId: 'will-total',
       lvId: 'will-level-bonus', clsAutoId: 'will-class-auto', miscId: 'will-misc', clsBonus: classDef.will },
@@ -2492,14 +2726,18 @@ function recalcDefenses(mods) {
 
     if (abilMod !== null) {
       const misc  = numVal(d.miscId);
-      const total = calcDefense({ level: heroicLevel, classBonuses: [d.clsBonus], abilityMod: abilMod, misc });
+      const sizeBonus = d.sizeBonus || 0;
+      const total = calcDefense({ level: heroicLevel, classBonuses: [d.clsBonus], abilityMod: abilMod, misc }) + sizeBonus;
       if (totalEl) {
         totalEl.textContent = total - condPenalty;
         // Guarda o valor base (sem penalidade de condição) p/ o Limite de Dano.
         totalEl.dataset.base = total;
         // Realça o total e explica a discrepância com o detalhamento quando há penalidade.
         totalEl.classList.toggle('condition-penalized', condPenalty > 0);
-        totalEl.title = condPenalty > 0 ? `Inclui −${condPenalty} da condição` : '';
+        const notes = [];
+        if (condPenalty > 0) notes.push(`Inclui −${condPenalty} da condição`);
+        if (sizeBonus > 0)   notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
+        totalEl.title = notes.join(' · ');
       }
     } else {
       if (totalEl) {
@@ -2553,11 +2791,16 @@ function recalcSkills(mods) {
     }
 
     // ½ nível + mod + misc + 5 (treinado) + 5 (foco) — ver calcSkill
-    const total = calcSkill({ level: numVal('total-level', 1), abilityMod: abilMod, misc, trained, focus }) - condPenalty;
+    // Dróides Pequenos: +5 de tamanho em Furtividade (Tabela 11-2)
+    const sizeBonus = (skill.id === 'stealth' && isDroid()) ? (DROID_SIZES[activeDroidSize]?.stealthBonus || 0) : 0;
+    const total = calcSkill({ level: numVal('total-level', 1), abilityMod: abilMod, misc, trained, focus }) + sizeBonus - condPenalty;
 
     totalEl.textContent = total >= 0 ? '+' + total : total;
     totalEl.classList.toggle('condition-penalized', condPenalty > 0);
-    totalEl.title = condPenalty > 0 ? `Inclui −${condPenalty} da condição` : '';
+    const notes = [];
+    if (condPenalty > 0) notes.push(`Inclui −${condPenalty} da condição`);
+    if (sizeBonus > 0)   notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
+    totalEl.title = notes.join(' · ');
   });
 }
 
@@ -2748,6 +2991,7 @@ function collectData() {
   data['__acquiredForcePowers'] = JSON.stringify(acquiredForcePowers);
   data['__acquiredForceTechniques'] = JSON.stringify(acquiredForceTechniques);
   data['__acquiredForceSecrets']    = JSON.stringify(acquiredForceSecrets);
+  data['__droidSystems']            = JSON.stringify(droidSystems);
 
   // Dark side score
   const filled = [...document.querySelectorAll('.ds-pip.filled')];
@@ -2816,7 +3060,8 @@ function restoreData(data) {
     acquiredForcePowers = data['__acquiredForcePowers'] ? JSON.parse(data['__acquiredForcePowers']) : [];
     acquiredForceTechniques = data['__acquiredForceTechniques'] ? JSON.parse(data['__acquiredForceTechniques']) : [];
     acquiredForceSecrets    = data['__acquiredForceSecrets']    ? JSON.parse(data['__acquiredForceSecrets'])    : [];
-  } catch { classLevels = []; hpByLevel = []; acquiredTalents = []; acquiredForcePowers = []; acquiredForceTechniques = []; acquiredForceSecrets = []; }
+    droidSystems            = data['__droidSystems']            ? JSON.parse(data['__droidSystems'])            : [];
+  } catch { classLevels = []; hpByLevel = []; acquiredTalents = []; acquiredForcePowers = []; acquiredForceTechniques = []; acquiredForceSecrets = []; droidSystems = []; }
 
   // Re-semeia o máximo de Pontos da Força a partir do estado restaurado sem
   // sobrescrever o valor salvo (possivelmente já gasto) no campo #force-points.
@@ -2833,11 +3078,21 @@ function restoreData(data) {
   if (restoredKey && SPECIES_DATA[restoredKey]) {
     activeSpeciesKey           = restoredKey;
     activeSpeciesAutoLangCount = SPECIES_DATA[restoredKey].autoLangs.length;
-    renderSpeciesTraits(SPECIES_DATA[restoredKey]);
+    // Estado do dróide vem dos selects já restaurados; nunca reaplica deltas.
+    activeDroidDegree = document.getElementById('droid-degree')?.value || null;
+    activeDroidSize   = (document.getElementById('droid-size')?.value === 'pequeno') ? 'pequeno' : 'medio';
+    renderSpeciesTraits(isDroid() ? droidDisplayData() : SPECIES_DATA[restoredKey]);
   } else {
     activeSpeciesKey           = null;
     activeSpeciesAutoLangCount = 0;
+    activeDroidDegree          = null;
+    activeDroidSize            = 'medio';
   }
+  updateDroidUI();
+  buildDroidSystemsPanel();
+  // Fortitude (FOR), Reflexos (+1 Pequeno) e Furtividade dependem do estado
+  // dróide definido acima — o recalcAll anterior rodou sem ele.
+  if (isDroid()) recalcAll();
 }
 
 // ============================================================
@@ -3016,6 +3271,9 @@ function newCharacter() {
   // Reset species state before clearing form
   activeSpeciesKey           = null;
   activeSpeciesAutoLangCount = 0;
+  activeDroidDegree          = null;
+  activeDroidSize            = 'medio';
+  droidSystems               = [];
   const traitPanel = document.getElementById('species-traits-panel');
   if (traitPanel) traitPanel.style.display = 'none';
 
@@ -3045,6 +3303,12 @@ function newCharacter() {
 
   document.querySelectorAll('.ds-pip').forEach(p => p.classList.remove('filled'));
 
+  // O loop acima zera os selects; o tamanho do dróide volta ao padrão Médio.
+  const sizeSel = document.getElementById('droid-size');
+  if (sizeSel) sizeSel.value = 'medio';
+  updateDroidUI();
+  buildDroidSystemsPanel();
+
   const img = document.getElementById('portrait-img');
   if (img) { img.src = ''; img.style.display = 'none'; }
   const hint = document.getElementById('portrait-hint');
@@ -3071,6 +3335,12 @@ function bindEvents() {
   if (speciesSelect) {
     speciesSelect.addEventListener('change', () => applySpecies(speciesSelect.value || null));
   }
+
+  // Configuração do dróide (grau/tamanho) — aplica deltas como troca de espécie
+  document.getElementById('droid-degree')?.addEventListener('change', e =>
+    applyDroidConfig(e.target.value || null, activeDroidSize));
+  document.getElementById('droid-size')?.addEventListener('change', e =>
+    applyDroidConfig(activeDroidDegree, e.target.value === 'pequeno' ? 'pequeno' : 'medio'));
 
   // Auto-save on all input changes
   document.addEventListener('input',  e => {

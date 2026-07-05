@@ -1637,6 +1637,197 @@ select.species-select option {
 }
 
 /* ============================================================
+   DRÓIDE PERSONALIZADO — config (grau/tamanho) e sistemas
+   ============================================================ */
+
+.droid-config-fields {
+  display: flex;
+  gap: var(--gap);
+}
+
+.droid-config-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Utilitário p/ rótulos só de leitor de tela (selects do painel de sistemas) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.droid-budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.04);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.droid-budget.over {
+  border-color: var(--danger);
+  background: rgba(192, 57, 43, 0.10);
+}
+
+.droid-budget-item strong {
+  color: var(--text-bright);
+  font-size: 13px;
+}
+
+.droid-budget-danger,
+.droid-budget-danger strong { color: #ff6b5b; }
+
+.droid-budget-warn {
+  flex-basis: 100%;
+  color: #ff6b5b;
+  font-weight: 700;
+}
+
+.droid-budget-hint {
+  flex-basis: 100%;
+  color: var(--text-dim);
+}
+
+.droid-sys-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 9px 11px;
+  margin-bottom: 8px;
+}
+
+.droid-sys-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.droid-sys-group-title {
+  font-family: var(--font-head);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-bright);
+  margin-right: auto;
+}
+
+.droid-add-select {
+  min-width: 260px;
+  max-width: 100%;
+}
+
+.droid-add-btn {
+  font-family: var(--font-head);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-bright);
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  padding: 7px 14px;
+  min-height: 30px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.droid-add-btn:hover { background: rgba(255, 255, 255, 0.20); }
+
+.droid-sys-included {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-dim);
+  padding: 5px 8px;
+  border-left: 2px solid var(--border-bright);
+  margin-bottom: 5px;
+}
+
+.droid-sys-hint {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+
+.droid-sys-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  margin-bottom: 5px;
+}
+
+.droid-sys-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.droid-sys-row-name {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-bright);
+}
+
+.droid-sys-row-desc {
+  display: block;
+  font-size: 10.5px;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
+.droid-sys-row-cost {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-bright);
+  white-space: nowrap;
+}
+
+.droid-remove-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.droid-remove-btn:hover {
+  color: #ff6b5b;
+  border-color: var(--danger);
+  background: rgba(192, 57, 43, 0.12);
+}
+
+/* ============================================================
    CLASS MANAGEMENT BAR
    ============================================================ */
 
