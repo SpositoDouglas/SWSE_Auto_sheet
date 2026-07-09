@@ -7,8 +7,10 @@ import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
 import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect } from '../src/logic/calculations.js';
-import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_BUDGET } from '../Species/droide.js';
-import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed } from '../src/logic/droid.js';
+import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_LOCO_MODS, DROID_ARMOR, DROID_BUDGET } from '../Species/droide.js';
+import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed, droidArmorInfo, droidBestUnarmedDamage } from '../src/logic/droid.js';
+import { ALL_EQUIPMENT } from '../Equipment/index.js';
+import { carryingCapacity, SIZE_CARRY_FACTOR } from '../src/logic/equipment.js';
 
 // ============================================================
 //  STAR WARS SAGA EDITION — FICHA ONLINE
@@ -489,6 +491,87 @@ function buildEquipmentTable() {
   }
 }
 
+// Soma (ou subtrai, se negativo) créditos no campo da ficha.
+function adjustCredits(delta) {
+  const el = document.getElementById('credits');
+  if (!el) return;
+  el.value = (parseInt(el.value, 10) || 0) + delta;
+}
+
+// Popula o dropdown do catálogo de equipamento (Tabela 8-8), agrupado por
+// categoria, e liga o botão de adicionar.
+function initEquipCatalog() {
+  const sel = document.getElementById('equip-catalog-sel');
+  const btn = document.getElementById('equip-add-btn');
+  if (!sel || !btn) return;
+
+  const byCat = {};
+  ALL_EQUIPMENT.forEach((item, i) => (byCat[item.category] ||= []).push([i, item]));
+  Object.entries(byCat).forEach(([cat, items]) => {
+    const og = document.createElement('optgroup');
+    og.label = cat;
+    items.forEach(([i, item]) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${item.name} — ${item.cost} cr · ${item.weight} kg`;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+
+  btn.addEventListener('click', () => {
+    if (sel.value === '') return;
+    const item = ALL_EQUIPMENT[parseInt(sel.value, 10)];
+    if (!item) return;
+    // Primeira linha vazia da tabela (coluna A de cima a baixo, depois B).
+    let slot = null;
+    for (const col of ['a', 'b']) {
+      for (let i = 0; i < EQUIPMENT_ROWS && !slot; i++) {
+        const inp = document.getElementById(`eq-${col}-item-${i}`);
+        if (inp && !inp.value.trim()) slot = { item: inp, wt: document.getElementById(`eq-${col}-wt-${i}`) };
+      }
+      if (slot) break;
+    }
+    if (!slot) { alert('A tabela de equipamento está cheia — libere uma linha.'); return; }
+    slot.item.value = item.name;
+    if (slot.wt) slot.wt.value = item.weight;
+    if (document.getElementById('equip-buy-cb')?.checked) adjustCredits(-item.cost);
+    recalcCarrying();
+    scheduleSave();
+  });
+}
+
+// Peso total carregado (soma da tabela) e Capacidade de Carga (FOR² × 0,5 ×
+// fator de tamanho; Pernas Extras de dróide +50%). Sistemas embutidos de
+// dróide não contam no peso (Cap. 11).
+function recalcCarrying() {
+  const totalEl = document.getElementById('total-weight');
+  const capEl   = document.getElementById('carrying-capacity');
+  if (!totalEl || !capEl) return;
+
+  let total = 0;
+  for (const col of ['a', 'b']) {
+    for (let i = 0; i < EQUIPMENT_ROWS; i++) {
+      total += parseFloat(document.getElementById(`eq-${col}-wt-${i}`)?.value) || 0;
+    }
+  }
+
+  const str = numVal('str-score', 10);
+  const sizeKey = isDroid()
+    ? activeDroidSize
+    : (activeSpeciesKey && SPECIES_DATA[activeSpeciesKey]?.size) || 'medio';
+  const extraLegs = isDroid() && droidSystems.some(s => s.cat === 'mod' && s.id === 'pernasExtras');
+  const cap = carryingCapacity(str, SIZE_CARRY_FACTOR[sizeKey] ?? 1, extraLegs);
+
+  const overloaded = total > cap;
+  totalEl.value = `${Math.round(total * 10) / 10} kg`;
+  capEl.value   = `${Math.round(cap * 10) / 10} kg`;
+  totalEl.classList.toggle('condition-penalized', overloaded);
+  totalEl.title = overloaded
+    ? 'Sobrecarregado: acima da capacidade, você perde o mod. de DES na Reflexos e move 1 quadrado por rodada.'
+    : 'Soma dos pesos da tabela (automático)';
+}
+
 function buildSimpleList(containerId, prefix, count, inputClass, placeholder) {
   const c = document.getElementById(containerId);
   if (!c) return;
@@ -735,12 +818,20 @@ function buildDroidSystemsPanel() {
     `<span class="droid-budget-item">ORÇAMENTO: <strong>${DROID_BUDGET}</strong> cr</span>` +
     `<span class="droid-budget-item">GASTO: <strong>${spent}</strong> cr</span>` +
     `<span class="droid-budget-item${over ? ' droid-budget-danger' : ''}">RESTANTE: <strong>${remaining}</strong> cr</span>` +
+    `<label class="droid-loc-restrita-label" for="droid-pay-credits" title="Sistema comprado depois do 1º nível: sai do campo Créditos em vez do orçamento de ${DROID_BUDGET} cr (o valor é estornado se o sistema for removido)."><input type="checkbox" id="droid-pay-credits"> comprar com créditos</label>` +
     (over
-      ? `<span class="droid-budget-warn">ATENÇÃO: orçamento de ${DROID_BUDGET} cr excedido — remova sistemas.</span>`
+      ? `<span class="droid-budget-warn">ATENÇÃO: orçamento de ${DROID_BUDGET} cr excedido — remova sistemas ou marque "comprar com créditos".</span>`
       : `<span class="droid-budget-hint">Créditos não gastos deste orçamento são perdidos. Fator de custo do tamanho ${size.label}: ×${size.costFactor}.</span>`);
 
   // Nº do próximo sistema de locomoção (o base do tamanho é o 1º)
   const nextLocOrdinal = droidSystems.filter(s => s.cat === 'loc').length + 2;
+
+  // Dano desarmado do melhor anexo (Tabela 11-4) + ½ nível + mod FOR
+  const unarmedDie   = droidBestUnarmedDamage(droidSystems, sizeKey);
+  const unarmedBonus = calcDamageBonus(getCharLevel() || numVal('total-level', 1)) + (abilityMod(numVal('str-score', 10)) || 0);
+  const unarmedTxt   = unarmedDie
+    ? ` · Dano desarmado: ${unarmedDie}${unarmedBonus ? (unarmedBonus > 0 ? ` +${unarmedBonus}` : ` −${-unarmedBonus}`) : ''} (anexo + ½ nível + FOR)`
+    : '';
 
   const groups = [
     {
@@ -748,13 +839,26 @@ function buildDroidSystemsPanel() {
       included: `${baseLoc.name} — ${baseLoc.speed[sizeKey]} sq (incluso, tamanho ${size.label})`,
       optionLabel: (id, item) =>
         `${item.name} — ${item.speed[sizeKey]} sq · ${droidItemCost({ cat: 'loc', id }, sizeKey, nextLocOrdinal)} cr`,
-      hint: `Sistema adicional inclui a sobretaxa (2º +500, 3º +1000... × fator de custo). Deslocamento da ficha = o maior entre os sistemas.`,
+      hint: `Sistema adicional inclui a sobretaxa (2º +500, 3º +1000... × fator de custo). Deslocamento da ficha = o maior entre os sistemas. Restrita (exclusiva ou limitada) custa 1/10.`,
+      extraControl: `<label class="droid-loc-restrita-label" for="droid-loc-restrita" title="Sistema exclusivo (ação de movimento p/ ativar) ou limitado (Tolerância CD 10 após 1 rodada): custa 1/10 do normal."><input type="checkbox" id="droid-loc-restrita"> restrita (÷10)</label>`,
+    },
+    {
+      cat: 'mod', label: 'MODIFICADORES DE LOCOMOÇÃO', catalog: DROID_LOCO_MODS,
+      included: null,
+      optionLabel: (id, item) => `${item.name} — ${droidItemCost({ cat: 'mod', id }, sizeKey)} cr`,
+      hint: 'Cada modificador dobra o custo do sistema de locomoção base (a linha cobra a diferença).',
     },
     {
       cat: 'app', label: 'ANEXOS', catalog: DROID_APPENDAGES,
-      included: '2 × Mão (inclusas)',
+      included: `2 × Mão (inclusas)${unarmedTxt}`,
       optionLabel: (id, item) => `${item.name} — ${droidItemCost({ cat: 'app', id }, sizeKey)} cr`,
       hint: 'Anexos determinam como o dróide manipula objetos e o dano desarmado (Tabela 11-4).',
+    },
+    {
+      cat: 'arm', label: 'ARMADURA EMBUTIDA', catalog: DROID_ARMOR,
+      included: null,
+      optionLabel: (id, item) => `${item.name} — Refl +${item.ref} · Des máx +${item.maxDex} · ${droidItemCost({ cat: 'arm', id }, sizeKey)} cr${item.avail ? ` (${item.avail})` : ''}`,
+      hint: 'Só uma armadura embutida por vez (adicionar outra substitui). O bônus de armadura entra sozinho na Def. de Reflexos (no lugar do nível heróico; talentos Defesa Blindada melhoram isso) e o Des máx. limita o mod. de DES. Sem penalidade de deslocamento; penalidade de armadura (leve −2 / média −5 / pesada −10) nas perícias com * sem a Proficiência.',
     },
     {
       cat: 'acc', label: 'ACESSÓRIOS', catalog: DROID_ACCESSORIES,
@@ -771,14 +875,17 @@ function buildDroidSystemsPanel() {
     </div>`;
 
   groups.forEach(g => {
+    // Itens indisponíveis para o tamanho atual (ex.: Gerador TE 15 só p/ Médio)
+    const options = Object.entries(g.catalog).filter(([, item]) => !item.onlySizes || item.onlySizes.includes(sizeKey));
     html += `<div class="droid-sys-group">
       <div class="droid-sys-group-header">
         <span class="droid-sys-group-title">${g.label}</span>
         <label class="sr-only" for="droid-add-sel-${g.cat}">Adicionar em ${g.label}</label>
         <select class="field-input droid-add-select" id="droid-add-sel-${g.cat}">
           <option value="">— ADICIONAR SISTEMA —</option>
-          ${Object.entries(g.catalog).map(([id, item]) => `<option value="${id}">${g.optionLabel(id, item)}</option>`).join('')}
+          ${options.map(([id, item]) => `<option value="${id}">${g.optionLabel(id, item)}</option>`).join('')}
         </select>
+        ${g.extraControl || ''}
         <button type="button" class="droid-add-btn" data-cat="${g.cat}" title="Adicionar o sistema selecionado">+ ADICIONAR</button>
       </div>`;
     if (g.included) html += `<div class="droid-sys-included">${g.included}</div>`;
@@ -791,14 +898,17 @@ function buildDroidSystemsPanel() {
       if (item.cat !== g.cat) return;
       const entry = g.catalog[item.id];
       if (!entry) return;
-      const cost = droidItemCost(item, sizeKey, ordinal);
-      const speedTxt = item.cat === 'loc' ? ` · ${entry.speed[sizeKey]} sq` : '';
+      // Sistemas pagos com créditos mostram o valor debitado na compra.
+      const cost = item.paid ? (item.cost ?? droidItemCost(item, sizeKey, ordinal)) : droidItemCost(item, sizeKey, ordinal);
+      let nameExtra = '';
+      if (item.cat === 'loc') nameExtra = `${item.restricted ? ' (restrita)' : ''} · ${entry.speed[sizeKey]} sq`;
+      if (item.cat === 'arm') nameExtra = ` — Refl +${entry.ref} · Des máx +${entry.maxDex} (${entry.tier})`;
       html += `<div class="droid-sys-row">
         <div class="droid-sys-row-main">
-          <span class="droid-sys-row-name">${entry.name}${speedTxt}</span>
+          <span class="droid-sys-row-name">${entry.name}${nameExtra}</span>
           <span class="droid-sys-row-desc">${entry.desc || ''}</span>
         </div>
-        <span class="droid-sys-row-cost">${cost} cr</span>
+        <span class="droid-sys-row-cost">${cost} cr${item.paid ? ' (créditos)' : ''}</span>
         <button type="button" class="droid-remove-btn" data-idx="${idx}" title="Remover ${entry.name}" aria-label="Remover ${entry.name}">✕</button>
       </div>`;
     });
@@ -811,25 +921,46 @@ function buildDroidSystemsPanel() {
     btn.addEventListener('click', () => {
       const sel = document.getElementById(`droid-add-sel-${btn.dataset.cat}`);
       if (!sel || !sel.value) return;
-      droidSystems.push({ cat: btn.dataset.cat, id: sel.value });
+      const item = { cat: btn.dataset.cat, id: sel.value };
+      if (item.cat === 'loc' && document.getElementById('droid-loc-restrita')?.checked) item.restricted = true;
+      // Armaduras embutidas não são cumulativas: adicionar substitui a atual
+      // (estornando a antiga se tiver sido paga com créditos).
+      if (item.cat === 'arm') {
+        droidSystems = droidSystems.filter(s => {
+          if (s.cat !== 'arm') return true;
+          if (s.paid && s.cost) adjustCredits(s.cost);
+          return false;
+        });
+      }
+      // Comprado com créditos (pós-1º nível): fora do orçamento de 1000 cr.
+      if (document.getElementById('droid-pay-credits')?.checked) {
+        const ordinal = item.cat === 'loc' ? droidSystems.filter(s => s.cat === 'loc').length + 2 : 0;
+        item.paid = true;
+        item.cost = droidItemCost(item, activeDroidSize, ordinal);
+        adjustCredits(-item.cost);
+      }
+      droidSystems.push(item);
       refreshDroidSystems();
     });
   });
   body.querySelectorAll('.droid-remove-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      droidSystems.splice(parseInt(btn.dataset.idx, 10), 1);
+      const [removed] = droidSystems.splice(parseInt(btn.dataset.idx, 10), 1);
+      // Estorna o valor de um sistema comprado com créditos.
+      if (removed?.paid && removed.cost) adjustCredits(removed.cost);
       refreshDroidSystems();
     });
   });
 }
 
 // Após adicionar/remover sistema: deslocamento, painel de traços e save.
+// recalcAll porque armadura embutida e sensores afetam defesas e perícias.
 function refreshDroidSystems() {
   const speedInput = document.getElementById('speed');
   if (speedInput) speedInput.value = droidBestSpeed(droidSystems, activeDroidSize);
   renderSpeciesTraits(droidDisplayData());
   buildDroidSystemsPanel();
-  recalcSpeed();
+  recalcAll();
   scheduleSave();
 }
 
@@ -918,6 +1049,19 @@ function characterHasFeat(name) {
 
 function checkFeatPrereqs(featName) {
   const feat = (typeof ALL_FEATS !== 'undefined') ? ALL_FEATS[featName] : null;
+
+  // Traço Não-vivente (Cap. 11): dróides não têm conexão com a Força (não podem
+  // ganhar Sensitivo à Força) nem valor de Constituição (não podem pegar
+  // aptidões com CON como pré-requisito).
+  if (isDroid()) {
+    if (featName === 'Sensitivo à Força') {
+      return { locked: true, missing: ['Não-dróide (dróides não têm conexão com a Força)'] };
+    }
+    if (feat?.prereqs?.con) {
+      return { locked: true, missing: ['Valor de Constituição (dróides não têm CON)'] };
+    }
+  }
+
   if (!feat || !feat.prereqs) return { locked: false, missing: [] };
 
   const p = feat.prereqs;
@@ -1093,9 +1237,10 @@ function hasForceTechClass() {
     FORCE_TECHNIQUE_CLASSES.includes(e.classKey) || FORCE_SECRET_CLASSES.includes(e.classKey));
 }
 
-// Personagem tem a aptidão Sensitivo à Força?
+// Personagem tem a aptidão Sensitivo à Força? Dróides nunca são sensitivos
+// (traço Não-vivente), mesmo que a aptidão tenha ficado de uma espécie anterior.
 function characterIsForceSensitive() {
-  return characterHasFeat('Sensitivo à Força');
+  return !isDroid() && characterHasFeat('Sensitivo à Força');
 }
 
 // Maior Valor do Lado Negro atualmente marcado.
@@ -2703,6 +2848,26 @@ function recalcDefenses(mods) {
   // ganham +1 de tamanho na Defesa de Reflexos.
   const droidRefBonus = isDroid() ? (DROID_SIZES[activeDroidSize]?.refBonus || 0) : 0;
 
+  // Armadura embutida de dróide (Tabela 11-6): o bônus de armadura entra na
+  // Reflexos NO LUGAR do nível heróico; Defesa Blindada usa o maior dos dois e
+  // a Aprimorada usa nível + ½ armadura se maior (ambas exigem proficiência).
+  const droidArmor = isDroid() ? droidArmorInfo(droidSystems) : null;
+  let armorLevelPart = null; // substitui `level` na Reflexos quando há armadura
+  let armorNote = '';
+  if (droidArmor) {
+    const proficient = characterHasFeat(`Proficiência com Armaduras (${droidArmor.tier})`);
+    if (proficient && hasTalent('armoredDefenseImproved')) {
+      armorLevelPart = Math.max(heroicLevel + Math.floor(droidArmor.ref / 2), droidArmor.ref);
+      armorNote = `Armadura ${droidArmor.name}: nível + ½ armadura (Defesa Blindada Aprimorada)`;
+    } else if (proficient && hasTalent('armoredDefense')) {
+      armorLevelPart = Math.max(heroicLevel, droidArmor.ref);
+      armorNote = `Armadura ${droidArmor.name}: maior entre nível e armadura (Defesa Blindada)`;
+    } else {
+      armorLevelPart = droidArmor.ref;
+      armorNote = `Armadura ${droidArmor.name}: bônus +${droidArmor.ref} no lugar do nível heróico`;
+    }
+  }
+
   const defMap = [
     { name: 'fort', abilityKey: isDroid() ? 'str' : 'con', autoId: 'fort-ability', totalId: 'fort-total',
       lvId: 'fort-level-bonus', clsAutoId: 'fort-class-auto', miscId: 'fort-misc', clsBonus: classDef.fort },
@@ -2727,7 +2892,12 @@ function recalcDefenses(mods) {
     if (abilMod !== null) {
       const misc  = numVal(d.miscId);
       const sizeBonus = d.sizeBonus || 0;
-      const total = calcDefense({ level: heroicLevel, classBonuses: [d.clsBonus], abilityMod: abilMod, misc }) + sizeBonus;
+      // Armadura embutida (só Reflexos): substitui a parte do nível e limita o
+      // mod. de DES ao Bônus Máximo de Destreza da armadura.
+      const armored  = d.name === 'ref' && armorLevelPart !== null;
+      const level    = armored ? armorLevelPart : heroicLevel;
+      const effMod   = armored ? Math.min(abilMod, droidArmor.maxDex) : abilMod;
+      const total = calcDefense({ level, classBonuses: [d.clsBonus], abilityMod: effMod, misc }) + sizeBonus;
       if (totalEl) {
         totalEl.textContent = total - condPenalty;
         // Guarda o valor base (sem penalidade de condição) p/ o Limite de Dano.
@@ -2737,6 +2907,10 @@ function recalcDefenses(mods) {
         const notes = [];
         if (condPenalty > 0) notes.push(`Inclui −${condPenalty} da condição`);
         if (sizeBonus > 0)   notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
+        if (armored) {
+          notes.push(armorNote);
+          if (effMod < abilMod) notes.push(`Mod. de DES limitado a +${droidArmor.maxDex} pela armadura`);
+        }
         totalEl.title = notes.join(' · ');
       }
     } else {
@@ -2753,6 +2927,14 @@ function recalcDefenses(mods) {
 function recalcSkills(mods) {
   const halfLevel = Math.floor(numVal('total-level', 1) / 2);
   const condPenalty = getConditionEffect().penalty;
+
+  // Armadura embutida de dróide: penalidade de armadura (−2/−5/−10) nas
+  // perícias marcadas com *, a menos que tenha a Proficiência da categoria.
+  const droidArmor = isDroid() ? droidArmorInfo(droidSystems) : null;
+  const armorPen = (droidArmor && !characterHasFeat(`Proficiência com Armaduras (${droidArmor.tier})`))
+    ? droidArmor.penalty : 0;
+  // Conjunto de Sensores Aprimorados: +2 de equipamento em Percepção.
+  const sensorBonus = (isDroid() && droidSystems.some(s => s.cat === 'acc' && s.id === 'sensores')) ? 2 : 0;
 
   const allSkills = [
     ...SKILLS,
@@ -2793,13 +2975,18 @@ function recalcSkills(mods) {
     // ½ nível + mod + misc + 5 (treinado) + 5 (foco) — ver calcSkill
     // Dróides Pequenos: +5 de tamanho em Furtividade (Tabela 11-2)
     const sizeBonus = (skill.id === 'stealth' && isDroid()) ? (DROID_SIZES[activeDroidSize]?.stealthBonus || 0) : 0;
-    const total = calcSkill({ level: numVal('total-level', 1), abilityMod: abilMod, misc, trained, focus }) + sizeBonus - condPenalty;
+    const skillArmorPen = skill.armorPenalty ? armorPen : 0;
+    const equipBonus    = skill.id === 'perception' ? sensorBonus : 0;
+    const total = calcSkill({ level: numVal('total-level', 1), abilityMod: abilMod, misc, trained, focus })
+      + sizeBonus + equipBonus - condPenalty - skillArmorPen;
 
     totalEl.textContent = total >= 0 ? '+' + total : total;
-    totalEl.classList.toggle('condition-penalized', condPenalty > 0);
+    totalEl.classList.toggle('condition-penalized', condPenalty > 0 || skillArmorPen > 0);
     const notes = [];
-    if (condPenalty > 0) notes.push(`Inclui −${condPenalty} da condição`);
-    if (sizeBonus > 0)   notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
+    if (condPenalty > 0)   notes.push(`Inclui −${condPenalty} da condição`);
+    if (sizeBonus > 0)     notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
+    if (skillArmorPen > 0) notes.push(`Inclui −${skillArmorPen} de penalidade da armadura embutida (sem Proficiência)`);
+    if (equipBonus > 0)    notes.push(`Inclui +${equipBonus} de equipamento (Sensores Aprimorados)`);
     totalEl.title = notes.join(' · ');
   });
 }
@@ -2952,6 +3139,7 @@ function recalcAll() {
   recalcDamageBonus();
   recalcDamageThreshold();
   recalcForcePoints();
+  recalcCarrying();
   updateXpStatus();
   // Aptidões condicionais de espécie dependem de atributos/BAB/perícias treinadas
   buildBonusFeatsDisplay();
@@ -3061,6 +3249,10 @@ function restoreData(data) {
     acquiredForceTechniques = data['__acquiredForceTechniques'] ? JSON.parse(data['__acquiredForceTechniques']) : [];
     acquiredForceSecrets    = data['__acquiredForceSecrets']    ? JSON.parse(data['__acquiredForceSecrets'])    : [];
     droidSystems            = data['__droidSystems']            ? JSON.parse(data['__droidSystems'])            : [];
+    // Migração: armaduras eram acessórios antes da Tabela 11-6 completa.
+    const OLD_ARMOR = { armaduraPlastico: 'acoPlastico', armaduraQuadranio: 'quadranio' };
+    droidSystems = droidSystems.map(s =>
+      (s.cat === 'acc' && OLD_ARMOR[s.id]) ? { ...s, cat: 'arm', id: OLD_ARMOR[s.id] } : s);
   } catch { classLevels = []; hpByLevel = []; acquiredTalents = []; acquiredForcePowers = []; acquiredForceTechniques = []; acquiredForceSecrets = []; droidSystems = []; }
 
   // Re-semeia o máximo de Pontos da Força a partir do estado restaurado sem
@@ -3377,6 +3569,7 @@ document.addEventListener('DOMContentLoaded', () => {
   buildSkills();
   buildDarkSideTrack();
   buildEquipmentTable();
+  initEquipCatalog();
   buildSimpleList('languages-container',    'lang',   LANGUAGES_COUNT,    'lang-line',    '');
   buildClassSection();
   buildTalentsDisplay();

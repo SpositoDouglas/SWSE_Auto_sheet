@@ -597,6 +597,16 @@
       <!-- Equipment Table -->
       <section class="panel equip-table-panel">
         <h2 class="panel-header">EQUIPAMENTO</h2>
+        <div class="equip-catalog-row">
+          <label class="sr-only" for="equip-catalog-sel">Adicionar item do catálogo</label>
+          <select class="field-input droid-add-select" id="equip-catalog-sel">
+            <option value="">— ADICIONAR DO CATÁLOGO (Tabela 8-8) —</option>
+          </select>
+          <label class="droid-loc-restrita-label" for="equip-buy-cb" title="Subtrai o preço do item do campo Créditos ao adicionar.">
+            <input type="checkbox" id="equip-buy-cb" checked> descontar créditos
+          </label>
+          <button type="button" class="droid-add-btn" id="equip-add-btn" title="Adicionar o item selecionado à tabela">+ ADICIONAR</button>
+        </div>
         <div class="equip-table-wrapper">
           <table class="equip-table">
             <thead>
@@ -615,11 +625,11 @@
         <div class="carrying-row">
           <div class="field-group">
             <label class="field-label">CAPACIDADE DE CARGA</label>
-            <input class="field-input" id="carrying-capacity" data-key="carrying-capacity" type="text" autocomplete="off">
+            <input class="field-input" id="carrying-capacity" data-key="carrying-capacity" type="text" autocomplete="off" readonly title="FOR² × 0,5 kg × fator de tamanho (automático)">
           </div>
           <div class="field-group">
             <label class="field-label">PESO TOTAL CARREGADO</label>
-            <input class="field-input" id="total-weight" data-key="total-weight" type="text" autocomplete="off">
+            <input class="field-input" id="total-weight" data-key="total-weight" type="text" autocomplete="off" readonly title="Soma dos pesos da tabela (automático)">
           </div>
         </div>
       </section>

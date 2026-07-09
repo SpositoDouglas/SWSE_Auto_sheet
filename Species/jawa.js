@@ -4,6 +4,7 @@
 export const SPECIES_JAWA = {
   name: 'Jawa',
   abilityAdj: { dex: 2, str: -2 },
+  size: 'pequeno', // carga ×0,75 (Estatura Pequena)
   speed: '4 sq',
   autoLangs: ['Jawês', 'Língua Comercial Jawa'],
   traits: [

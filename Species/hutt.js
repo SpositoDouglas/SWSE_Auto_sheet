@@ -4,6 +4,7 @@
 export const SPECIES_HUTT = {
   name: 'Hutt',
   abilityAdj: { str: 2, con: 2, int: 2, dex: -6 },
+  size: 'grande', // carga ×2 (Estatura Grande)
   speed: '2 sq',
   autoLangs: ['Básico', 'Huttês'],
   traits: [

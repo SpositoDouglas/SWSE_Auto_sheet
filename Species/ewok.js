@@ -4,6 +4,7 @@
 export const SPECIES_EWOK = {
   name: 'Ewok',
   abilityAdj: { dex: 2, str: -2 },
+  size: 'pequeno', // carga ×0,75 (Baixa Estatura)
   speed: '4 sq',
   autoLangs: ['Ewokês (apenas falado)'],
   traits: [

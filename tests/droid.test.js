@@ -5,6 +5,8 @@ import {
   droidItemCost,
   droidSystemsTotal,
   droidBestSpeed,
+  droidArmorInfo,
+  droidBestUnarmedDamage,
 } from '../src/logic/droid.js';
 
 // ─── Ajustes de habilidade (Tabelas 11-1 e 11-2) ────────────────────────────
@@ -48,8 +50,24 @@ describe('droidItemCost / droidSystemsTotal', () => {
   it('acessório de custo fixo não multiplica pelo FC', () =>
     expect(droidItemCost({ cat: 'acc', id: 'bateria' }, 'pequeno')).toBe(400));
 
-  it('armadura embutida multiplica pelo FC', () =>
-    expect(droidItemCost({ cat: 'acc', id: 'armaduraPlastico' }, 'pequeno')).toBe(800));
+  it('armadura embutida (Tabela 11-6) multiplica pelo FC', () =>
+    expect(droidItemCost({ cat: 'arm', id: 'acoPlastico' }, 'pequeno')).toBe(800));
+
+  it('locomoção restrita custa 1/10 (sobretaxa normal)', () =>
+    // voador Médio 2º sistema: 200×1×144 = 28800 → 2880 + 500 = 3380
+    expect(locomotionCost('voador', 'medio', 2, true)).toBe(3380));
+
+  it('modificador de locomoção custa 1× o sistema base, sem sobretaxa', () => {
+    // garras p/ escalar: base andante Médio = 10×1×36 = 360
+    expect(droidItemCost({ cat: 'mod', id: 'garrasEscalar' }, 'medio')).toBe(360);
+    // pés magnéticos: base = locomoção do tamanho (esteira Pequeno) = 20×2×16 = 640
+    expect(droidItemCost({ cat: 'mod', id: 'pesMagneticos' }, 'pequeno')).toBe(640);
+  });
+
+  it('autodestruição custa por tamanho (dano máx. ×20), sem FC', () => {
+    expect(droidItemCost({ cat: 'acc', id: 'autodestruicao' }, 'pequeno')).toBe(480);
+    expect(droidItemCost({ cat: 'acc', id: 'autodestruicao' }, 'medio')).toBe(720);
+  });
 
   it('total: sobretaxa de locomoção segue a ordem (2º, 3º sistema...)', () => {
     const systems = [
@@ -75,4 +93,35 @@ describe('droidBestSpeed — maior deslocamento dos sistemas possuídos', () => 
 
   it('acessórios não afetam o deslocamento', () =>
     expect(droidBestSpeed([{ cat: 'acc', id: 'bateria' }], 'medio')).toBe(6));
+});
+
+// ─── Armadura embutida e dano desarmado ─────────────────────────────────────
+
+describe('droidArmorInfo — armadura embutida instalada', () => {
+  it('sem armadura → null', () =>
+    expect(droidArmorInfo([{ cat: 'acc', id: 'bateria' }])).toBeNull());
+
+  it('retorna a última armadura adicionada (não cumulativas)', () => {
+    const arm = droidArmorInfo([
+      { cat: 'arm', id: 'acoPlastico' },
+      { cat: 'arm', id: 'quadranio' },
+    ]);
+    expect(arm.ref).toBe(2);
+    expect(arm.maxDex).toBe(4);
+    expect(arm.tier).toBe('leves');
+  });
+});
+
+describe('droidBestUnarmedDamage — Tabela 11-4 (mãos inclusas + anexos)', () => {
+  it('Médio sem anexos extras → mão inclusa 1d3', () =>
+    expect(droidBestUnarmedDamage([], 'medio')).toBe('1d3'));
+
+  it('Médio com garra → 1d4 (melhor dado vence)', () =>
+    expect(droidBestUnarmedDamage([{ cat: 'app', id: 'garra' }], 'medio')).toBe('1d4'));
+
+  it('Pequeno com garra → 1d3', () =>
+    expect(droidBestUnarmedDamage([{ cat: 'app', id: 'garra' }], 'pequeno')).toBe('1d3'));
+
+  it('sonda não melhora o dano da mão', () =>
+    expect(droidBestUnarmedDamage([{ cat: 'app', id: 'sonda' }], 'medio')).toBe('1d3'));
 });

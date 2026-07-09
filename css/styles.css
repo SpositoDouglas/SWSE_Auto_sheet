@@ -1751,6 +1751,25 @@ select.species-select option {
 
 .droid-add-btn:hover { background: rgba(255, 255, 255, 0.20); }
 
+.equip-catalog-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.droid-loc-restrita-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .droid-sys-included {
   font-family: var(--font-mono);
   font-size: 11px;
