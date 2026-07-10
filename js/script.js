@@ -1775,6 +1775,51 @@ function updateXpStatus() {
     `<span class="xp-status-item">${benefitHtml}</span>` + nextHtml + prompt;
 }
 
+// ---- Escolhas pendentes (pós-level-up / espécie) ----
+
+// Agrega tudo que ficou por escolher: talentos, aptidões (bônus/nível/espécie),
+// poderes, técnicas/segredos da Força e a rolagem de PV em aberto.
+function getPendingChoices() {
+  const items = [];
+  getPendingTalentSlots().forEach(s =>
+    items.push({ label: `Talento — ${ALL_CLASSES[s.classKey]?.name || s.classKey}`, target: 'talents-display' }));
+  getPendingBonusFeatSlots().forEach(s =>
+    items.push({ label: `Aptidão bônus — ${ALL_CLASSES[s.classKey]?.name || s.classKey}`, target: 'class-bonus-feats-display' }));
+  getPendingLevelFeatSlots().forEach(s =>
+    items.push({ label: `Aptidão do nível ${s.charLevel}º`, target: 'extra-feats-display' }));
+
+  const sp = activeSpeciesKey ? SPECIES_DATA[activeSpeciesKey] : null;
+  (sp?.choiceFeats || []).forEach(cf => {
+    const done = acquiredTalents.some(t => t.treeKey === '__speciesFeat__' && t.slotName === cf.name);
+    if (!done) items.push({ label: `${cf.name} (${sp.name})`, target: 'extra-feats-display' });
+  });
+
+  const fp = getForcePowerSlots();
+  if (fp.total > acquiredForcePowers.length)
+    items.push({ label: `Poder da Força (${acquiredForcePowers.length}/${fp.total})`, target: 'force-powers-container' });
+
+  const ft = getForceTechSlots();
+  if (ft.techniques > acquiredForceTechniques.length)
+    items.push({ label: 'Técnica da Força', target: 'force-tech-display' });
+  if (ft.secrets > acquiredForceSecrets.length)
+    items.push({ label: 'Segredo da Força', target: 'force-tech-display' });
+
+  if (pendingLevelUp) items.push({ label: 'Rolagem de PV do novo nível', target: 'hp-roll-panel' });
+  return items;
+}
+
+function updatePendingBadge() {
+  const badge = document.getElementById('pending-badge');
+  if (!badge) return;
+  const items = getPendingChoices();
+  badge.hidden = items.length === 0;
+  if (!items.length) return;
+  const s = items.length > 1 ? 's' : '';
+  badge.textContent = `⚠ ${items.length} escolha${s} pendente${s}`;
+  badge.title = items.map(i => `• ${i.label}`).join('\n');
+  badge.dataset.target = items[0].target;
+}
+
 function renderClassTraits() {
   const panel = document.getElementById('class-traits-panel');
   const body  = document.getElementById('class-traits-body');
@@ -3230,6 +3275,7 @@ function recalcAll() {
   // Nº de caixas do Lado Negro depende do modificador de Sabedoria (24 + mod SAB)
   buildDarkSideTrack();
   updateHpBar();
+  updatePendingBadge();
 }
 
 // ============================================================
@@ -3375,6 +3421,7 @@ function restoreData(data) {
 let saveTimer = null;
 
 function scheduleSave() {
+  updatePendingBadge();
   const dot   = document.getElementById('save-dot');
   const label = document.getElementById('save-label');
 
@@ -3664,6 +3711,15 @@ function bindEvents() {
     if (e.target.files[0]) importCharacter(e.target.files[0]);
   });
   document.getElementById('btn-new').addEventListener('click', newCharacter);
+
+  // Badge de pendências: clique leva ao primeiro painel com escolha em aberto
+  document.getElementById('pending-badge')?.addEventListener('click', () => {
+    const badge = document.getElementById('pending-badge');
+    const target = document.getElementById(badge?.dataset.target || '');
+    if (!target) return;
+    document.querySelector('.tab-btn[data-tab="main"]')?.click(); // painéis ficam na aba principal
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 
   // Retomar o Fôlego
   document.getElementById('second-wind-btn')?.addEventListener('click', useSecondWind);

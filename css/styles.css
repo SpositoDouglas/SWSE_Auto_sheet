@@ -119,6 +119,21 @@ body {
 .save-dot.saving   { background: #f39c12; }
 .save-dot.unsaved  { background: var(--danger); }
 
+.pending-badge {
+  background: rgba(241, 196, 15, 0.12);
+  border: 1px solid #f1c40f;
+  border-radius: var(--radius);
+  color: #f1c40f;
+  font-family: var(--font-head);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  cursor: pointer;
+  animation: pending-blink 2.4s ease-in-out infinite;
+}
+.pending-badge:hover { background: rgba(241, 196, 15, 0.25); }
+@keyframes pending-blink { 50% { opacity: 0.65; } }
+
 .save-label {
   font-family: var(--font-mono);
   font-size: 9px;
