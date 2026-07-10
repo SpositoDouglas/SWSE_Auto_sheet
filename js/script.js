@@ -2918,29 +2918,37 @@ function recalcDefenses(mods) {
   // ganham +1 de tamanho na Defesa de Reflexos.
   const droidRefBonus = isDroid() ? (DROID_SIZES[activeDroidSize]?.refBonus || 0) : 0;
 
-  // Armadura embutida de dróide (Tabela 11-6): o bônus de armadura entra na
-  // Reflexos NO LUGAR do nível heróico; Defesa Blindada usa o maior dos dois e
-  // a Aprimorada usa nível + ½ armadura se maior (ambas exigem proficiência).
-  const droidArmor = isDroid() ? droidArmorInfo(droidSystems) : null;
+  // Armadura ativa (embutida de dróide OU vestível — Cap. 11: não acumulam):
+  // o bônus de armadura entra na Reflexos NO LUGAR do nível heróico; Defesa
+  // Blindada usa o maior dos dois e a Aprimorada usa nível + ½ armadura se
+  // maior (ambas exigem proficiência). Vestíveis dão bônus de equipamento na
+  // Fortitude — perdido sem proficiência (pág. 137), junto com os demais bônus.
+  const activeArmor = getActiveArmor();
   let armorLevelPart = null; // substitui `level` na Reflexos quando há armadura
   let armorNote = '';
-  if (droidArmor) {
-    const proficient = characterHasFeat(`Proficiência com Armaduras (${droidArmor.tier})`);
+  let armorFort = 0;
+  if (activeArmor) {
+    const proficient = !armorNonProficient(activeArmor);
+    armorLevelPart = calcArmoredReflexLevel({
+      level: heroicLevel, armorRef: activeArmor.ref,
+      armoredDefense: proficient && hasTalent('armoredDefense'),
+      improvedArmoredDefense: proficient && hasTalent('armoredDefenseImproved'),
+    });
+    armorFort = proficient ? (activeArmor.fort || 0) : 0;
     if (proficient && hasTalent('armoredDefenseImproved')) {
-      armorLevelPart = Math.max(heroicLevel + Math.floor(droidArmor.ref / 2), droidArmor.ref);
-      armorNote = `Armadura ${droidArmor.name}: nível + ½ armadura (Defesa Blindada Aprimorada)`;
+      armorNote = `Armadura ${activeArmor.name}: nível + ½ armadura (Defesa Blindada Aprimorada)`;
     } else if (proficient && hasTalent('armoredDefense')) {
-      armorLevelPart = Math.max(heroicLevel, droidArmor.ref);
-      armorNote = `Armadura ${droidArmor.name}: maior entre nível e armadura (Defesa Blindada)`;
+      armorNote = `Armadura ${activeArmor.name}: maior entre nível e armadura (Defesa Blindada)`;
     } else {
-      armorLevelPart = droidArmor.ref;
-      armorNote = `Armadura ${droidArmor.name}: bônus +${droidArmor.ref} no lugar do nível heróico`;
+      armorNote = `Armadura ${activeArmor.name}: bônus +${activeArmor.ref} no lugar do nível heróico`
+        + (proficient ? '' : ' (sem proficiência: bônus de equipamento perdidos)');
     }
   }
 
   const defMap = [
     { name: 'fort', abilityKey: isDroid() ? 'str' : 'con', autoId: 'fort-ability', totalId: 'fort-total',
-      lvId: 'fort-level-bonus', clsAutoId: 'fort-class-auto', miscId: 'fort-misc', clsBonus: classDef.fort },
+      lvId: 'fort-level-bonus', clsAutoId: 'fort-class-auto', miscId: 'fort-misc', clsBonus: classDef.fort,
+      equipBonus: armorFort },
     { name: 'ref',  abilityKey: 'dex', autoId: 'ref-ability',  totalId: 'ref-total', sizeBonus: droidRefBonus,
       lvId: 'ref-level-bonus',  clsAutoId: 'ref-class-auto',  miscId: 'ref-misc',  clsBonus: classDef.ref  },
     { name: 'will', abilityKey: 'wis', autoId: 'will-ability', totalId: 'will-total',
@@ -2966,8 +2974,9 @@ function recalcDefenses(mods) {
       // mod. de DES ao Bônus Máximo de Destreza da armadura.
       const armored  = d.name === 'ref' && armorLevelPart !== null;
       const level    = armored ? armorLevelPart : heroicLevel;
-      const effMod   = armored ? Math.min(abilMod, droidArmor.maxDex) : abilMod;
-      const total = calcDefense({ level, classBonuses: [d.clsBonus], abilityMod: effMod, misc }) + sizeBonus;
+      const effMod   = armored ? Math.min(abilMod, activeArmor.maxDex) : abilMod;
+      const equip    = d.equipBonus || 0;
+      const total = calcDefense({ level, classBonuses: [d.clsBonus], abilityMod: effMod, misc }) + sizeBonus + equip;
       if (totalEl) {
         totalEl.textContent = total - condPenalty;
         // Guarda o valor base (sem penalidade de condição) p/ o Limite de Dano.
@@ -2979,8 +2988,9 @@ function recalcDefenses(mods) {
         if (sizeBonus > 0)   notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
         if (armored) {
           notes.push(armorNote);
-          if (effMod < abilMod) notes.push(`Mod. de DES limitado a +${droidArmor.maxDex} pela armadura`);
+          if (effMod < abilMod) notes.push(`Mod. de DES limitado a +${activeArmor.maxDex} pela armadura`);
         }
+        if (equip > 0) notes.push(`Inclui +${equip} de equipamento (armadura ${activeArmor.name})`);
         totalEl.title = notes.join(' · ');
       }
     } else {
