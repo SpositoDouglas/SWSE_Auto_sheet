@@ -111,6 +111,21 @@ export function calcForcePoints({ base, charLevel, favored = false }) {
 }
 
 /**
+ * Parcela que substitui o nível heróico na Defesa de Reflexos quando se veste
+ * armadura (SWSE pág. 135/53). Sem talentos, usa só o bônus da armadura;
+ * Defesa Blindada usa o maior entre nível e armadura; a Aprimorada usa
+ * nível + ½ armadura se maior. Os talentos exigem proficiência — o chamador
+ * só passa os flags quando ela existir.
+ * @param {{ level: number, armorRef: number, armoredDefense?: boolean, improvedArmoredDefense?: boolean }} params
+ * @returns {number}
+ */
+export function calcArmoredReflexLevel({ level, armorRef, armoredDefense = false, improvedArmoredDefense = false }) {
+  if (improvedArmoredDefense) return Math.max(level + Math.floor(armorRef / 2), armorRef);
+  if (armoredDefense) return Math.max(level, armorRef);
+  return armorRef;
+}
+
+/**
  * Efeitos de um passo do Marcador de Condição (SWSE, pág. 155).
  * Cada passo aplica a mesma penalidade a TODAS as Defesas, jogadas de ataque,
  * testes de habilidade e testes de perícia. O penúltimo passo (–10) também

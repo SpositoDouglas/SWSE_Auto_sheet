@@ -10,6 +10,7 @@ import {
   calcDamageThreshold,
   calcForcePoints,
   conditionEffect,
+  calcArmoredReflexLevel,
 } from '../src/logic/calculations.js';
 
 // ─── Modificador de Atributo ────────────────────────────────────────────────
@@ -187,5 +188,20 @@ describe('conditionEffect — penalidades do marcador de condição', () => {
   });
   it('indefeso → helpless + deslocamento à metade', () => {
     expect(conditionEffect('helpless')).toEqual({ penalty: 10, halfSpeed: true, helpless: true });
+  });
+});
+
+// ─── Armadura na Defesa de Reflexos ─────────────────────────────────────────
+
+describe('calcArmoredReflexLevel — armadura na Def. Reflexos', () => {
+  it('sem talentos: bônus da armadura substitui o nível', () =>
+    expect(calcArmoredReflexLevel({ level: 7, armorRef: 5 })).toBe(5));
+  it('Defesa Blindada: maior entre nível e armadura', () => {
+    expect(calcArmoredReflexLevel({ level: 7, armorRef: 5, armoredDefense: true })).toBe(7);
+    expect(calcArmoredReflexLevel({ level: 3, armorRef: 5, armoredDefense: true })).toBe(5);
+  });
+  it('Aprimorada: máx(nível + ½ armadura, armadura)', () => {
+    expect(calcArmoredReflexLevel({ level: 7, armorRef: 5, improvedArmoredDefense: true })).toBe(9);
+    expect(calcArmoredReflexLevel({ level: 1, armorRef: 10, improvedArmoredDefense: true })).toBe(10);
   });
 });
