@@ -504,15 +504,19 @@ function adjustCredits(delta) {
   el.value = (parseInt(el.value, 10) || 0) + delta;
 }
 
-// Popula o dropdown do catálogo de equipamento (Tabela 8-8), agrupado por
-// categoria, e liga o botão de adicionar.
-function initEquipCatalog() {
+// Popula o dropdown do catálogo (Tabela 8-8), agrupado por categoria,
+// opcionalmente filtrado por texto (sem acento/caixa).
+function populateEquipCatalog(query = '') {
   const sel = document.getElementById('equip-catalog-sel');
-  const btn = document.getElementById('equip-add-btn');
-  if (!sel || !btn) return;
-
+  if (!sel) return;
+  const normBusca = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const q = normBusca(query.trim());
+  sel.innerHTML = '<option value="">— ADICIONAR DO CATÁLOGO (Tabela 8-8) —</option>';
   const byCat = {};
-  ALL_EQUIPMENT.forEach((item, i) => (byCat[item.category] ||= []).push([i, item]));
+  ALL_EQUIPMENT.forEach((item, i) => {
+    if (q && !normBusca(item.name).includes(q)) return;
+    (byCat[item.category] ||= []).push([i, item]);
+  });
   Object.entries(byCat).forEach(([cat, items]) => {
     const og = document.createElement('optgroup');
     og.label = cat;
@@ -524,6 +528,18 @@ function initEquipCatalog() {
     });
     sel.appendChild(og);
   });
+}
+
+// Popula o dropdown do catálogo de equipamento (Tabela 8-8), agrupado por
+// categoria, e liga o botão de adicionar.
+function initEquipCatalog() {
+  const sel = document.getElementById('equip-catalog-sel');
+  const btn = document.getElementById('equip-add-btn');
+  if (!sel || !btn) return;
+
+  populateEquipCatalog();
+  document.getElementById('equip-catalog-filter')?.addEventListener('input', e =>
+    populateEquipCatalog(e.target.value));
 
   btn.addEventListener('click', () => {
     if (sel.value === '') return;
@@ -3556,6 +3572,30 @@ function bindEvents() {
   document.getElementById('talent-modal')?.addEventListener('click', e => {
     if (e.target === e.currentTarget) e.currentTarget.close();
   });
+
+  // Busca nos modais de escolha (talentos, aptidões, poderes, técnicas —
+  // todos usam #talent-modal e renderizam itens .tm-talent em grupos .tm-tree).
+  const tmSearch = document.getElementById('talent-modal-search');
+  const tmModal  = document.getElementById('talent-modal');
+  if (tmSearch && tmModal) {
+    const normBusca = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    tmSearch.addEventListener('input', () => {
+      const q = normBusca(tmSearch.value.trim());
+      tmModal.querySelectorAll('.tm-talent').forEach(el => {
+        el.style.display = !q || normBusca(el.textContent).includes(q) ? '' : 'none';
+      });
+      // Esconde árvores que ficaram sem nenhum item visível
+      tmModal.querySelectorAll('.tm-tree').forEach(tree => {
+        const any = [...tree.querySelectorAll('.tm-talent')].some(t => t.style.display !== 'none');
+        tree.style.display = any ? '' : 'none';
+      });
+    });
+    // Fechar (clique, ✕ ou Esc) limpa a busca — o modal sempre reabre completo
+    tmModal.addEventListener('close', () => {
+      tmSearch.value = '';
+      tmModal.querySelectorAll('.tm-talent, .tm-tree').forEach(el => { el.style.display = ''; });
+    });
+  }
 
   // Toolbar buttons
   document.getElementById('btn-export').addEventListener('click', exportCharacter);

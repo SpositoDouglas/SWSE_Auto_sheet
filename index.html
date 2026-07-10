@@ -598,6 +598,8 @@
       <section class="panel equip-table-panel">
         <h2 class="panel-header">EQUIPAMENTO</h2>
         <div class="equip-catalog-row">
+          <input class="field-input" id="equip-catalog-filter" type="search"
+                 placeholder="FILTRAR ITENS..." autocomplete="off" aria-label="Filtrar catálogo">
           <label class="sr-only" for="equip-catalog-sel">Adicionar item do catálogo</label>
           <select class="field-input droid-add-select" id="equip-catalog-sel">
             <option value="">— ADICIONAR DO CATÁLOGO (Tabela 8-8) —</option>
@@ -708,6 +710,8 @@
     <div class="talent-modal-inner">
       <div class="talent-modal-header">
         <h2 class="talent-modal-title" id="talent-modal-title">SELECT TALENT</h2>
+        <input class="talent-modal-search" id="talent-modal-search" type="search"
+               placeholder="BUSCAR..." autocomplete="off" aria-label="Buscar na lista">
         <button class="talent-modal-close" id="talent-modal-close" aria-label="Close">&times;</button>
       </div>
       <div class="talent-modal-body" id="talent-modal-body">

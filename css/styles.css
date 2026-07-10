@@ -2365,6 +2365,21 @@ select.species-select option {
   color: var(--text-bright);
 }
 
+.talent-modal-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 5px 8px;
+  outline: none;
+}
+.talent-modal-search:focus { border-color: var(--border-bright); }
+
 .talent-modal-close {
   background: none;
   border: none;
