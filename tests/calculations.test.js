@@ -10,6 +10,8 @@ import {
   calcDamageThreshold,
   calcForcePoints,
   conditionEffect,
+  calcHpBarState,
+  calcSecondWindHeal,
 } from '../src/logic/calculations.js';
 
 // ─── Modificador de Atributo ────────────────────────────────────────────────
@@ -188,4 +190,25 @@ describe('conditionEffect — penalidades do marcador de condição', () => {
   it('indefeso → helpless + deslocamento à metade', () => {
     expect(conditionEffect('helpless')).toEqual({ penalty: 10, halfSpeed: true, helpless: true });
   });
+});
+
+// ─── Barra de PV e Retomar o Fôlego (pág. 153) ─────────────────────────────
+
+describe('calcHpBarState — estado da barra de vida', () => {
+  it('acima da metade → ok',              () => expect(calcHpBarState(21, 40).state).toBe('ok'));
+  it('metade exata → warn (elegível ao Fôlego)', () => expect(calcHpBarState(20, 40).state).toBe('warn'));
+  it('25% exato → crit',                  () => expect(calcHpBarState(10, 40).state).toBe('crit'));
+  it('0 PV → out',                        () => expect(calcHpBarState(0, 40).state).toBe('out'));
+  it('negativo → out, pct 0',             () => expect(calcHpBarState(-5, 40)).toEqual({ pct: 0, state: 'out' }));
+  it('acima do máximo → pct 100',         () => expect(calcHpBarState(50, 40).pct).toBe(100));
+  it('pct proporcional',                  () => expect(calcHpBarState(30, 40).pct).toBe(75));
+  it('sem máximo → empty',                () => expect(calcHpBarState(10, 0).state).toBe('empty'));
+  it('atual vazio (NaN) → empty',         () => expect(calcHpBarState(NaN, 40).state).toBe('empty'));
+});
+
+describe('calcSecondWindHeal — cura do Retomar o Fôlego', () => {
+  it('¼ do PV máx quando maior que CON',  () => expect(calcSecondWindHeal(60, 12)).toBe(15));
+  it('valor de CON quando maior que ¼',   () => expect(calcSecondWindHeal(40, 14)).toBe(14));
+  it('¼ arredonda para baixo',            () => expect(calcSecondWindHeal(43, 1)).toBe(10));
+  it('sem CON (null) usa ¼',              () => expect(calcSecondWindHeal(40, null)).toBe(10));
 });

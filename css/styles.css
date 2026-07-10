@@ -497,6 +497,66 @@ input[type="number"] {
 
 .hp-current-input:focus { border-color: var(--border-bright); }
 
+/* Barra de vida estilo RPG: verde → amarela (≤50%, zona do Fôlego) → vermelha (≤25%) */
+.hp-bar {
+  position: relative;
+  height: 22px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.hp-bar-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #1e8f4e, #2ecc71);
+  transition: width 0.35s ease, background 0.35s ease;
+}
+.hp-bar[data-state="warn"] .hp-bar-fill { background: linear-gradient(90deg, #b7770d, #f1c40f); }
+.hp-bar[data-state="crit"] .hp-bar-fill,
+.hp-bar[data-state="out"]  .hp-bar-fill { background: linear-gradient(90deg, #922b21, #e74c3c); }
+.hp-bar[data-state="crit"] .hp-bar-fill { animation: hp-pulse 1.2s ease-in-out infinite; }
+@keyframes hp-pulse { 50% { filter: brightness(1.4); } }
+.hp-bar-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.second-wind-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.second-wind-btn,
+.second-wind-reset {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: #fff;
+  font-family: var(--font-head);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.second-wind-btn:hover:not(:disabled),
+.second-wind-reset:hover { border-color: var(--border-bright); }
+.second-wind-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.second-wind-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 .threshold-row {
   display: flex;
   align-items: center;

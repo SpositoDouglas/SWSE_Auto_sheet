@@ -211,6 +211,20 @@
                   <label class="field-label">PV MÁXIMO</label>
                   <input class="field-input" id="hp-max" data-key="hp-max" type="number" autocomplete="off">
                 </div>
+                <div class="hp-bar" id="hp-bar">
+                  <div class="hp-bar-fill" id="hp-bar-fill"></div>
+                  <span class="hp-bar-text" id="hp-bar-text">—</span>
+                </div>
+                <div class="second-wind-row" id="second-wind-row">
+                  <button type="button" class="second-wind-btn" id="second-wind-btn"
+                          title="PV ≤ metade do máximo: cura o maior entre ¼ do PV máximo e o valor de CON. Uma vez por dia (+1 por Retomar o Fôlego Extra).">
+                    RETOMAR O FÔLEGO
+                  </button>
+                  <span class="second-wind-count" id="second-wind-count">0/1 hoje</span>
+                  <button type="button" class="second-wind-reset" id="second-wind-reset"
+                          title="Novo dia: restaura os usos de Retomar o Fôlego">NOVO DIA</button>
+                  <input type="number" id="second-wind-used" data-key="second-wind-used" hidden>
+                </div>
                 <div class="threshold-group">
                   <label class="field-label">LIMIAR DE DANO</label>
                   <div class="threshold-row">

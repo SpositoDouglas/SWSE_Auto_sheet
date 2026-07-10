@@ -6,7 +6,7 @@ import { ALL_FEATS } from '../Feats/index.js';
 import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
-import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect } from '../src/logic/calculations.js';
+import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcHpBarState, calcSecondWindHeal } from '../src/logic/calculations.js';
 import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_LOCO_MODS, DROID_ARMOR, DROID_BUDGET } from '../Species/droide.js';
 import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed, droidArmorInfo, droidBestUnarmedDamage } from '../src/logic/droid.js';
 import { ALL_EQUIPMENT } from '../Equipment/index.js';
@@ -1656,6 +1656,7 @@ function confirmLevelUp() {
   const hpMax = hpByLevel.reduce((s, e) => s + e.total, 0);
   const hpMaxEl = document.getElementById('hp-max');
   if (hpMaxEl) hpMaxEl.value = hpMax;
+  updateHpBar();
 
   pendingLevelUp = null;
   document.getElementById('hp-roll-panel').style.display = 'none';
@@ -1707,6 +1708,7 @@ function undoLastLevel() {
   if (hpMaxEl) {
     hpMaxEl.value = hpByLevel.length ? hpByLevel.reduce((s, e) => s + e.total, 0) : '';
   }
+  updateHpBar();
 
   buildClassSection();
   buildTalentsDisplay();
@@ -3152,6 +3154,60 @@ function recalcForcePoints() {
   }
 }
 
+// ---- Barra de PV + Retomar o Fôlego (pág. 153) ----
+
+// Ocorrências adquiridas de uma aptidão (conta repetições de multiSelect,
+// ex.: Retomar o Fôlego Extra). Não vê aptidões de texto livre.
+function countAcquiredFeat(name) {
+  return acquiredTalents.filter(t =>
+    ['__bonusFeat__', '__levelFeat__', '__speciesFeat__'].includes(t.treeKey) &&
+    t.talentId === name).length;
+}
+
+function getSecondWindMax() {
+  return 1 + countAcquiredFeat('Retomar o Fôlego Extra');
+}
+
+function updateHpBar() {
+  const bar  = document.getElementById('hp-bar');
+  const fill = document.getElementById('hp-bar-fill');
+  const text = document.getElementById('hp-bar-text');
+  if (!bar || !fill) return;
+
+  const cur = numVal('hp-current', NaN);
+  const max = numVal('hp-max', 0);
+  const { pct, state } = calcHpBarState(cur, max);
+  fill.style.width = `${pct}%`;
+  bar.dataset.state = state;
+  if (text) text.textContent = state === 'empty' ? '—' : `${cur} / ${max}`;
+
+  // Retomar o Fôlego: dróides (Não-vivente) não usam; inconsciente (PV ≤ 0)
+  // não pode agir; demais condições: PV ≤ metade e usos do dia disponíveis.
+  const row = document.getElementById('second-wind-row');
+  if (!row) return;
+  row.style.display = isDroid() ? 'none' : '';
+  const used    = numVal('second-wind-used', 0);
+  const maxUses = getSecondWindMax();
+  const btn   = document.getElementById('second-wind-btn');
+  const count = document.getElementById('second-wind-count');
+  if (count) count.textContent = `${used}/${maxUses} hoje`;
+  if (btn) {
+    btn.disabled = state === 'empty' || cur <= 0 ||
+      cur > Math.floor(max / 2) || used >= maxUses;
+  }
+}
+
+function useSecondWind() {
+  const cur  = numVal('hp-current', 0);
+  const max  = numVal('hp-max', 0);
+  const heal = calcSecondWindHeal(max, getAbilityScore('con'));
+  document.getElementById('hp-current').value = Math.min(max, cur + heal);
+  document.getElementById('second-wind-used').value = numVal('second-wind-used', 0) + 1;
+  updateHpBar();
+  scheduleSave();
+  showNotification(`Retomar o Fôlego: +${heal} PV`);
+}
+
 function recalcAll() {
   const mods = recalcAbilityMods();
   recalcDefenses(mods);
@@ -3173,6 +3229,7 @@ function recalcAll() {
   buildForceTechDisplay();
   // Nº de caixas do Lado Negro depende do modificador de Sabedoria (24 + mod SAB)
   buildDarkSideTrack();
+  updateHpBar();
 }
 
 // ============================================================
@@ -3561,6 +3618,7 @@ function bindEvents() {
   // Auto-save on all input changes
   document.addEventListener('input',  e => {
     if (e.target.id === 'xp-total') updateXpStatus(); // feedback ao vivo de progressão
+    if (e.target.id === 'hp-current' || e.target.id === 'hp-max') updateHpBar(); // barra ao vivo
     if (e.target.id !== 'species') scheduleSave();
   });
   document.addEventListener('change', e => { if (e.target.id !== 'species') { recalcAll(); scheduleSave(); } });
@@ -3606,6 +3664,15 @@ function bindEvents() {
     if (e.target.files[0]) importCharacter(e.target.files[0]);
   });
   document.getElementById('btn-new').addEventListener('click', newCharacter);
+
+  // Retomar o Fôlego
+  document.getElementById('second-wind-btn')?.addEventListener('click', useSecondWind);
+  document.getElementById('second-wind-reset')?.addEventListener('click', () => {
+    document.getElementById('second-wind-used').value = 0;
+    updateHpBar();
+    scheduleSave();
+    showNotification('Novo dia: usos de Retomar o Fôlego restaurados.');
+  });
 }
 
 // ============================================================
