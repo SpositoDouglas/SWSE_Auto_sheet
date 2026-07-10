@@ -6,8 +6,9 @@ import { ALL_FEATS } from '../Feats/index.js';
 import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
-import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcArmoredReflexLevel } from '../src/logic/calculations.js';
+import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcArmoredReflexLevel, calcAttackBonus, calcWeaponDamageBonus } from '../src/logic/calculations.js';
 import { ALL_ARMOR, TIER_SPEED } from '../Armor/index.js';
+import { ALL_WEAPONS, WEAPON_GROUPS } from '../Weapons/index.js';
 import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_LOCO_MODS, DROID_ARMOR, DROID_BUDGET } from '../Species/droide.js';
 import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed, droidArmorInfo, droidBestUnarmedDamage } from '../src/logic/droid.js';
 import { ALL_EQUIPMENT } from '../Equipment/index.js';
@@ -223,6 +224,33 @@ function buildWeapons() {
   for (let i = 0; i < WEAPONS_COUNT; i++) {
     const block = document.createElement('div');
     block.className = 'weapon-block';
+
+    // Select do catálogo (Tabelas 8-3/8-4); '' = modo manual (inputs livres).
+    const selRow = document.createElement('div');
+    selRow.className = 'weapon-sel-row';
+    const sel = document.createElement('select');
+    sel.className = 'field-input';
+    sel.id = `wpn${i}-sel`;
+    sel.dataset.key = `wpn${i}-sel`;
+    const optManual = document.createElement('option');
+    optManual.value = '';
+    optManual.textContent = '— MANUAL / VAZIO —';
+    sel.appendChild(optManual);
+    const byGroup = {};
+    ALL_WEAPONS.forEach((w, idx) => (byGroup[w.group] ||= []).push([idx, w]));
+    Object.entries(byGroup).forEach(([group, items]) => {
+      const og = document.createElement('optgroup');
+      og.label = group.toUpperCase();
+      items.forEach(([idx, w]) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = `${w.name}${w.damage && w.damage !== '—' ? ` — ${w.damage}` : ''}`;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+    selRow.appendChild(sel);
+    block.appendChild(selRow);
 
     const cols = [
       { label: 'ARMA',      key: `wpn${i}-name`,   type: 'text',   cls: '' },
@@ -628,6 +656,12 @@ function recalcCarrying() {
 
   // Armadura vestida pesa (Tabela 8-7); a embutida de dróide não conta (Cap. 11).
   total += getWornArmor()?.weight || 0;
+
+  // Armas escolhidas no catálogo pesam (Tabelas 8-3/8-4).
+  for (let i = 0; i < WEAPONS_COUNT; i++) {
+    const v = document.getElementById(`wpn${i}-sel`)?.value;
+    if (v) total += ALL_WEAPONS[parseInt(v, 10)]?.weight || 0;
+  }
 
   const str = numVal('str-score', 10);
   const sizeKey = isDroid()
@@ -3078,6 +3112,80 @@ function getExtraSkillAbility(index) {
   return 'str';
 }
 
+// Junta o dado de dano da arma com o bônus calculado ('2d6/2d6' vira
+// '2d6+4/2d6+4'; 'Especial'/'—' ficam como estão).
+function fmtWeaponDamage(dice, bonus) {
+  if (!dice || !/\d+d\d+/.test(dice)) return dice || '';
+  const suffix = bonus > 0 ? `+${bonus}` : bonus < 0 ? `${bonus}` : '';
+  return dice.split('/').map(d => d.trim() + suffix).join('/');
+}
+
+// ATQ e DANO automáticos das linhas de arma em modo catálogo (SWSE pág. 145).
+// Modo manual (select vazio) não é tocado — comportamento antigo preservado.
+function recalcWeapons(mods) {
+  const bab         = getCharBAB();
+  const charLevel   = getCharLevel() || numVal('total-level', 1);
+  const condPenalty = getConditionEffect().penalty;
+  const activeArmor = getActiveArmor();
+  const armorPen    = armorNonProficient(activeArmor) ? activeArmor.penalty : 0;
+
+  for (let i = 0; i < WEAPONS_COUNT; i++) {
+    const sel = document.getElementById(`wpn${i}-sel`);
+    if (!sel) continue;
+    const catalog = sel.value !== '';
+    ['name', 'atk', 'dmg', 'crit', 'rof', 'type'].forEach(f => {
+      const el = document.getElementById(`wpn${i}-${f}`);
+      if (el) el.readOnly = catalog;
+    });
+    const atkEl = document.getElementById(`wpn${i}-atk`);
+    if (!catalog) {
+      if (atkEl) { atkEl.title = ''; atkEl.classList.remove('condition-penalized'); }
+      continue;
+    }
+
+    const w = ALL_WEAPONS[parseInt(sel.value, 10)];
+    if (!w) continue;
+
+    const groupInfo  = WEAPON_GROUPS[w.group];
+    const proficient = characterHasFeat(groupInfo.feat);
+    const focus      = characterHasFeat(groupInfo.focus);
+    const abilityKey = w.melee ? 'str' : 'dex';
+    const abilityMod = mods[abilityKey] ?? 0;
+    const twoHanded  = w.melee && w.size === 'Grande';
+
+    const atk = calcAttackBonus({ bab, abilityMod, focus, proficient, condPenalty, armorPen });
+    const dmgBonus = calcWeaponDamageBonus({ charLevel, strMod: mods.str ?? 0, melee: w.melee, twoHanded });
+
+    // Desarmado: dróide usa o melhor anexo (Tabela 11-4); orgânico usa o dado
+    // pelo tamanho (Médio 1d4, Pequeno 1d3 — Tabela 8-3).
+    let dice = w.damage;
+    if (w.name === 'Desarmado') {
+      dice = isDroid()
+        ? (droidBestUnarmedDamage(droidSystems, activeDroidSize) || '1')
+        : ((activeSpeciesKey && SPECIES_DATA[activeSpeciesKey]?.size) === 'pequeno' ? '1d3' : '1d4');
+    }
+
+    setVal(`wpn${i}-name`, w.name);
+    setVal(`wpn${i}-atk`,  atk);
+    setVal(`wpn${i}-dmg`,  fmtWeaponDamage(dice, dmgBonus));
+    setVal(`wpn${i}-crit`, '20');
+    setVal(`wpn${i}-rof`,  w.rof || '—');
+    setVal(`wpn${i}-type`, w.type);
+
+    if (atkEl) {
+      const parts = [`BAB ${fmtMod(bab)}`, `${abilityKey.toUpperCase()} ${fmtMod(abilityMod)}`];
+      if (focus) parts.push('Foco em Arma +1');
+      if (!proficient) parts.push('sem proficiência −5');
+      if (condPenalty) parts.push(`condição −${condPenalty}`);
+      if (armorPen) parts.push(`armadura −${armorPen}`);
+      atkEl.title = parts.join(' · ')
+        + (w.stun ? ` · Atordoamento: ${w.stun}` : '')
+        + (twoHanded ? ' · duas mãos (2×FOR no dano)' : '');
+      atkEl.classList.toggle('condition-penalized', condPenalty > 0 || armorPen > 0 || !proficient);
+    }
+  }
+}
+
 // Limite de Dano (SWSE, pág. 28/154) = Defesa de Fortitude + modificador de
 // tamanho. Para tamanho Pequeno/Médio o modificador é 0, então o Limite de Dano
 // é igual à Defesa de Fortitude. A aptidão Limite de Dano Aprimorado soma +5 (e
@@ -3229,6 +3337,7 @@ function recalcAll() {
   const mods = recalcAbilityMods();
   recalcDefenses(mods);
   recalcSkills(mods);
+  recalcWeapons(mods);
   recalcConditionEffects();
   recalcSpeed();
   recalcDamageBonus();
