@@ -6,7 +6,8 @@ import { ALL_FEATS } from '../Feats/index.js';
 import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
-import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect } from '../src/logic/calculations.js';
+import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcArmoredReflexLevel } from '../src/logic/calculations.js';
+import { ALL_ARMOR, TIER_SPEED } from '../Armor/index.js';
 import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_LOCO_MODS, DROID_ARMOR, DROID_BUDGET } from '../Species/droide.js';
 import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed, droidArmorInfo, droidBestUnarmedDamage } from '../src/logic/droid.js';
 import { ALL_EQUIPMENT } from '../Equipment/index.js';
@@ -539,6 +540,75 @@ function initEquipCatalog() {
     recalcCarrying();
     scheduleSave();
   });
+}
+
+// Popula o select de armadura (Tabela 8-7) com optgroups por categoria,
+// no mesmo padrão de initEquipCatalog.
+function initArmorCatalog() {
+  const sel = document.getElementById('armor-sel');
+  if (!sel) return;
+  const byTier = {};
+  ALL_ARMOR.forEach((a, i) => (byTier[a.tier] ||= []).push([i, a]));
+  Object.entries(byTier).forEach(([tier, items]) => {
+    const og = document.createElement('optgroup');
+    og.label = `Armaduras ${tier[0].toUpperCase()}${tier.slice(1)}`;
+    items.forEach(([i, a]) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${a.name} — REF +${a.ref}${a.fort ? ` · FORT +${a.fort}` : ''} · ${a.cost ?? '—'} cr`;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+  // Preenche a linha antes do listener global de change rodar o recalcAll.
+  sel.addEventListener('change', syncArmorRow);
+}
+
+// Armadura vestida escolhida no catálogo, ou montada dos campos manuais.
+// tier null (manual) = sem penalidade e tratado como proficiente.
+function getWornArmor() {
+  const sel = document.getElementById('armor-sel');
+  if (!sel || sel.value === '') return null;
+  if (sel.value === 'manual') {
+    const ref = numVal('armor-ref-bonus');
+    if (!ref) return null; // manual sem bônus REF = sem armadura efetiva
+    return {
+      name: getVal('armor-worn') || 'Armadura', tier: null, ref,
+      fort: numVal('armor-fort-bonus'), maxDex: numVal('armor-max-dex', 99),
+      penalty: 0, weight: 0,
+    };
+  }
+  return ALL_ARMOR[parseInt(sel.value, 10)] || null;
+}
+
+// Armadura que efetivamente conta nas defesas/perícias: dróides não acumulam
+// embutida + vestida (Cap. 11) — vale a de maior bônus REF.
+function getActiveArmor() {
+  const worn  = getWornArmor();
+  const built = isDroid() ? droidArmorInfo(droidSystems) : null;
+  if (worn && built) return worn.ref >= built.ref ? worn : built;
+  return worn || built;
+}
+
+function armorNonProficient(armor) {
+  return !!(armor && armor.tier && !characterHasFeat(`Proficiência com Armaduras (${armor.tier})`));
+}
+
+// Modo catálogo: preenche e tranca os campos da armor-row (idempotente).
+// Modo manual/sem armadura: destranca e não toca nos valores.
+function syncArmorRow() {
+  const sel = document.getElementById('armor-sel');
+  if (!sel) return;
+  const catalog = sel.value !== '' && sel.value !== 'manual';
+  const armor = catalog ? ALL_ARMOR[parseInt(sel.value, 10)] : null;
+  const fields = ['armor-worn', 'armor-ref-bonus', 'armor-fort-bonus', 'armor-max-dex', 'armor-speed'];
+  fields.forEach(id => { const el = document.getElementById(id); if (el) el.readOnly = catalog; });
+  if (!armor) return;
+  setVal('armor-worn', armor.name);
+  setVal('armor-ref-bonus', armor.ref);
+  setVal('armor-fort-bonus', armor.fort || '');
+  setVal('armor-max-dex', armor.maxDex);
+  setVal('armor-speed', TIER_SPEED[armor.tier] ? '6→4 · 4→3 qdr.' : '—');
 }
 
 // Peso total carregado (soma da tabela) e Capacidade de Carga (FOR² × 0,5 ×
@@ -3131,6 +3201,7 @@ function recalcForcePoints() {
 }
 
 function recalcAll() {
+  syncArmorRow(); // tranca/preenche a armor-row conforme o modo (cobre restore/import)
   const mods = recalcAbilityMods();
   recalcDefenses(mods);
   recalcSkills(mods);
@@ -3570,6 +3641,7 @@ document.addEventListener('DOMContentLoaded', () => {
   buildDarkSideTrack();
   buildEquipmentTable();
   initEquipCatalog();
+  initArmorCatalog();
   buildSimpleList('languages-container',    'lang',   LANGUAGES_COUNT,    'lang-line',    '');
   buildClassSection();
   buildTalentsDisplay();
