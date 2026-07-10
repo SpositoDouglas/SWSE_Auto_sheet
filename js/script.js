@@ -626,6 +626,9 @@ function recalcCarrying() {
     }
   }
 
+  // Armadura vestida pesa (Tabela 8-7); a embutida de dróide não conta (Cap. 11).
+  total += getWornArmor()?.weight || 0;
+
   const str = numVal('str-score', 10);
   const sizeKey = isDroid()
     ? activeDroidSize
@@ -3008,11 +3011,11 @@ function recalcSkills(mods) {
   const halfLevel = Math.floor(numVal('total-level', 1) / 2);
   const condPenalty = getConditionEffect().penalty;
 
-  // Armadura embutida de dróide: penalidade de armadura (−2/−5/−10) nas
-  // perícias marcadas com *, a menos que tenha a Proficiência da categoria.
-  const droidArmor = isDroid() ? droidArmorInfo(droidSystems) : null;
-  const armorPen = (droidArmor && !characterHasFeat(`Proficiência com Armaduras (${droidArmor.tier})`))
-    ? droidArmor.penalty : 0;
+  // Penalidade de armadura (−2/−5/−10) nas perícias marcadas com *, a menos
+  // que tenha a Proficiência da categoria — vale para a armadura embutida de
+  // dróide E para a vestível (Tabela 8-7). Modo manual (tier null) não penaliza.
+  const activeArmor = getActiveArmor();
+  const armorPen = armorNonProficient(activeArmor) ? activeArmor.penalty : 0;
   // Conjunto de Sensores Aprimorados: +2 de equipamento em Percepção.
   const sensorBonus = (isDroid() && droidSystems.some(s => s.cat === 'acc' && s.id === 'sensores')) ? 2 : 0;
 
@@ -3065,7 +3068,7 @@ function recalcSkills(mods) {
     const notes = [];
     if (condPenalty > 0)   notes.push(`Inclui −${condPenalty} da condição`);
     if (sizeBonus > 0)     notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
-    if (skillArmorPen > 0) notes.push(`Inclui −${skillArmorPen} de penalidade da armadura embutida (sem Proficiência)`);
+    if (skillArmorPen > 0) notes.push(`Inclui −${skillArmorPen} de penalidade de armadura (sem Proficiência)`);
     if (equipBonus > 0)    notes.push(`Inclui +${equipBonus} de equipamento (Sensores Aprimorados)`);
     totalEl.title = notes.join(' · ');
   });
@@ -3151,11 +3154,22 @@ function recalcSpeed() {
 
   const { halfSpeed } = getConditionEffect();
   const base = parseInt(cleaned, 10);
-  if (halfSpeed && !isNaN(base)) {
-    eff.textContent = `→ ${Math.floor(base / 2)} sq`;
+  // Armadura vestida média/pesada reduz o deslocamento pela coluna da Tabela
+  // 8-7 (6→4, 4→3). Embutida de dróide não reduz (Cap. 11).
+  const worn = getWornArmor();
+  const armorSpeed = (worn && worn.tier && TIER_SPEED[worn.tier]) ? TIER_SPEED[worn.tier][base] : null;
+  let effective = armorSpeed ?? base;
+  if (halfSpeed && !isNaN(effective)) effective = Math.floor(effective / 2);
+  if (!isNaN(base) && effective !== base) {
+    eff.textContent = `→ ${effective} sq`;
+    eff.title = [
+      armorSpeed != null ? `Armadura ${worn.name} (${worn.tier})` : '',
+      halfSpeed ? 'condição −10' : '',
+    ].filter(Boolean).join(' · ');
     eff.classList.add('active');
   } else {
     eff.textContent = '';
+    eff.title = '';
     eff.classList.remove('active');
   }
 }
