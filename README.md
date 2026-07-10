@@ -8,6 +8,8 @@ Ficha de personagem digital para o sistema **Star Wars Saga Edition** (SWSE). Fu
 - **Classes de prestígio** — 12 classes avançadas disponíveis: Ás da Pilotagem, Caçador de Recompensas, Senhor do Crime, Soldado de Elite, Adepto da Força, Discípulo da Força, Pistoleiro, Cavaleiro Jedi, Mestre Jedi, Oficial, Aprendiz Sith e Lorde Sith.
 - **Progressão por XP** — o campo de Experiência controla a subida de nível: só é possível subir quando o XP total atinge o limite necessário. A ficha mostra o quanto falta para o próximo nível e avisa quando o nível concede **Aptidão** e/ou **Aumento de Habilidade**.
 - **Aptidões com descrição e pré-requisitos** — cada aptidão mostra o que concede e o que exige; as que você não atende ficam **bloqueadas**, evitando escolhas inválidas. As aptidões são separadas em **Aptidões** (bônus de classe) e **Aptidões Extras** (iniciais de classe, concedidas pela espécie e ganhas ao subir de nível).
+- **Indicador de pendências** — um aviso no cabeçalho mostra quantas escolhas ficaram em aberto após subir de nível (talentos, aptidões, poderes, técnicas/segredos e rolagem de PV); clicar nele leva direto ao painel da primeira pendência.
+- **Busca nas listas** — campo de busca em todas as janelas de escolha (talentos, aptidões, poderes da Força, técnicas e segredos) e filtro de texto no catálogo de equipamento.
 - **Árvores de Talentos** — escolha visual das árvores de cada classe, com pré-requisitos conferidos automaticamente e talentos que podem ser escolhidos mais de uma vez (respeitando o limite quando há).
 - **Talentos da Força** — uma seção própria que aparece para personagens Sensitivos à Força, com as quatro árvores de Talentos da Força (Alterar, Controlar, Lado Negro e Sentidos).
 - **Poderes da Força** — aprendidos pela aptidão Treinamento na Força, com a quantidade de poderes calculada automaticamente e a descrição completa de cada poder.
@@ -16,6 +18,7 @@ Ficha de personagem digital para o sistema **Star Wars Saga Edition** (SWSE). Fu
 - **Catálogo de equipamento** — itens da Tabela 8-8 com preço e peso; adicionar pelo catálogo preenche a tabela, desconta os créditos (opcional) e o peso total e a capacidade de carga (FOR² × 0,5, com fator de tamanho) são calculados automaticamente, com aviso de sobrecarga.
 - **Descrições no toque do mouse** — passe o mouse sobre qualquer talento, aptidão ou poder para ver a descrição completa; clique para fixar a descrição na tela.
 - **HP, Defesas e Perícias automáticas** — tudo calculado conforme as regras enquanto você preenche.
+- **Barra de vida e Retomar o Fôlego** — barra de PV estilo RPG que muda de cor conforme o dano (verde → amarela na metade → vermelha em estado crítico) e botão **Retomar o Fôlego** (Second Wind): com PV na metade ou menos, cura o maior valor entre ¼ do PV máximo e a Constituição, uma vez por dia (mais usos com a aptidão Retomar o Fôlego Extra). Dróides, por não serem seres vivos, não usam a mecânica.
 - **Pontuação do Lado Sombrio** — trilha clicável de 25 pontos.
 - **Descrição física e História** — campos para detalhar a aparência do personagem, retrato e um espaço dedicado para escrever a história de origem.
 - **Pontos da Força e de Destino** — campos próprios na ficha principal.
