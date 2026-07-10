@@ -126,6 +126,29 @@ export function calcArmoredReflexLevel({ level, armorRef, armoredDefense = false
 }
 
 /**
+ * Jogada de ataque (SWSE pág. 145): BAB + mod. de habilidade (FOR corpo-a-corpo,
+ * DES à distância) + 1 (Foco em Arma) − 5 (sem proficiência) − penalidade de
+ * condição − penalidade de armadura sem proficiência (pág. 137) + misc.
+ * @param {{ bab: number, abilityMod: number, focus?: boolean, proficient?: boolean,
+ *           condPenalty?: number, armorPen?: number, misc?: number }} params
+ * @returns {number}
+ */
+export function calcAttackBonus({ bab, abilityMod, focus = false, proficient = true,
+                                  condPenalty = 0, armorPen = 0, misc = 0 }) {
+  return bab + abilityMod + (focus ? 1 : 0) - (proficient ? 0 : 5) - condPenalty - armorPen + misc;
+}
+
+/**
+ * Bônus de dano de uma arma (SWSE pág. 145): ½ nível de personagem, mais o mod.
+ * de FOR em armas corpo-a-corpo (2× se empunhada com as duas mãos).
+ * @param {{ charLevel: number, strMod?: number, melee?: boolean, twoHanded?: boolean }} params
+ * @returns {number}
+ */
+export function calcWeaponDamageBonus({ charLevel, strMod = 0, melee = false, twoHanded = false }) {
+  return Math.floor(charLevel / 2) + (melee ? (twoHanded ? 2 * strMod : strMod) : 0);
+}
+
+/**
  * Efeitos de um passo do Marcador de Condição (SWSE, pág. 155).
  * Cada passo aplica a mesma penalidade a TODAS as Defesas, jogadas de ataque,
  * testes de habilidade e testes de perícia. O penúltimo passo (–10) também
