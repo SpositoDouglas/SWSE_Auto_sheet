@@ -107,7 +107,7 @@ export const ALL_FEATS = {
   'Certeiro': {
     description: 'Se você mirar antes de fazer um ataque à distância e o ataque acertar, aumente o dano causado em um dado de dano adicional.',
     prereqText: 'Tiro à Queima-Roupa, Tiro Preciso, BAB +4',
-    prereqs: { bab: 4, feats: [['Tiro à Queima-Roupa', 'Tiro à Queima Roupa'], 'Tiro Preciso'] },
+    prereqs: { bab: 4, feats: ['Tiro à Queima-Roupa', 'Tiro Preciso'] },
   },
 
   'Cirurgia com Cibernéticos': {
@@ -350,7 +350,7 @@ export const ALL_FEATS = {
   'Franco-Atirador': {
     description: 'Você sempre ignora cobertura leve quando fizer um ataque à distância.',
     prereqText: 'Tiro à Queima-Roupa, Tiro Preciso, BAB +4',
-    prereqs: { bab: 4, feats: [['Tiro à Queima-Roupa', 'Tiro à Queima Roupa'], 'Tiro Preciso'] },
+    prereqs: { bab: 4, feats: ['Tiro à Queima-Roupa', 'Tiro Preciso'] },
   },
 
   'Fúria Assustadora': {
@@ -402,13 +402,6 @@ export const ALL_FEATS = {
   },
 
   'Linguista': {
-    description: 'Você recebe um número de idiomas bônus igual a 1 + seu modificador de Inteligência (mínimo de 1).',
-    prereqText: 'Inteligência 13',
-    prereqs: { int: 13 },
-    multiSelect: true,
-  },
-
-  'Lingüista': {
     description: 'Você recebe um número de idiomas bônus igual a 1 + seu modificador de Inteligência (mínimo de 1).',
     prereqText: 'Inteligência 13',
     prereqs: { int: 13 },
@@ -562,16 +555,10 @@ export const ALL_FEATS = {
     prereqs: {},
   },
 
-  'Tiro à Queima Roupa': {
-    description: 'Você ganha +1 de bônus nas jogadas de ataque e dano com armas de combate à distância contra oponentes dentro do alcance à queima roupa.',
-    prereqText: '—',
-    prereqs: {},
-  },
-
   'Tiro Distante': {
     description: 'Quando usar uma arma de combate à distância, as penalidades de alcance (curto, médio, longo) são reduzidas em uma categoria.',
     prereqText: 'Tiro à Queima-Roupa',
-    prereqs: { feats: [['Tiro à Queima-Roupa', 'Tiro à Queima Roupa']] },
+    prereqs: { feats: ['Tiro à Queima-Roupa'] },
   },
 
   'Tiro em Investida': {
@@ -583,13 +570,13 @@ export const ALL_FEATS = {
   'Tiro Meticuloso': {
     description: 'Se você mirar antes de fazer um ataque à distância, você ganha um bônus de +1 em sua jogada de ataque.',
     prereqText: 'Tiro à Queima-Roupa, BAB +2',
-    prereqs: { bab: 2, feats: [['Tiro à Queima-Roupa', 'Tiro à Queima Roupa']] },
+    prereqs: { bab: 2, feats: ['Tiro à Queima-Roupa'] },
   },
 
   'Tiro Preciso': {
     description: 'Você pode atirar ou arremessar uma arma de combate à distância em um oponente engajado em combate corpo-a-corpo sem sofrer a penalidade normal de −5.',
     prereqText: 'Tiro à Queima-Roupa',
-    prereqs: { feats: [['Tiro à Queima-Roupa', 'Tiro à Queima Roupa']] },
+    prereqs: { feats: ['Tiro à Queima-Roupa'] },
   },
 
   'Tiro Rápido': {

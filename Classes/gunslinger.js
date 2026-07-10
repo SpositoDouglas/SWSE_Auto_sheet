@@ -13,7 +13,7 @@ export const CLASS_GUNSLINGER = {
   prereqs: {
     minLevel: 7,
     feats: [
-      'Tiro à Queima Roupa',
+      'Tiro à Queima-Roupa',
       'Tiro Preciso',
       'Saque Rápido',
       'Proficiência com Armas (Pistolas)',

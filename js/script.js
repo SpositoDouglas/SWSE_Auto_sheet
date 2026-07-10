@@ -18,6 +18,12 @@ import { carryingCapacity, SIZE_CARRY_FACTOR } from '../src/logic/equipment.js';
 
 const LS_KEY = 'swse-character-sheet';
 
+// Aptidões renomeadas no dedupe (fichas antigas podem ter a grafia velha).
+const RENAMED_FEATS = {
+  'Lingüista': 'Linguista',
+  'Tiro à Queima Roupa': 'Tiro à Queima-Roupa',
+};
+
 // ── Tooltip global (hover + pin ao clicar) ────────────────────────────────────
 
 function escTooltip(text) {
@@ -3245,6 +3251,8 @@ function restoreData(data) {
     classLevels     = data['__classLevels']     ? JSON.parse(data['__classLevels'])     : [];
     hpByLevel       = data['__hpByLevel']       ? JSON.parse(data['__hpByLevel'])       : [];
     acquiredTalents = data['__acquiredTalents'] ? JSON.parse(data['__acquiredTalents']) : [];
+    acquiredTalents = acquiredTalents.map(t =>
+      RENAMED_FEATS[t.talentId] ? { ...t, talentId: RENAMED_FEATS[t.talentId] } : t);
     acquiredForcePowers = data['__acquiredForcePowers'] ? JSON.parse(data['__acquiredForcePowers']) : [];
     acquiredForceTechniques = data['__acquiredForceTechniques'] ? JSON.parse(data['__acquiredForceTechniques']) : [];
     acquiredForceSecrets    = data['__acquiredForceSecrets']    ? JSON.parse(data['__acquiredForceSecrets'])    : [];
