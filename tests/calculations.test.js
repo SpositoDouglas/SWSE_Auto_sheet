@@ -10,6 +10,9 @@ import {
   calcDamageThreshold,
   calcForcePoints,
   conditionEffect,
+  calcArmoredReflexLevel,
+  calcAttackBonus,
+  calcWeaponDamageBonus,
   calcHpBarState,
   calcSecondWindHeal,
 } from '../src/logic/calculations.js';
@@ -190,6 +193,47 @@ describe('conditionEffect — penalidades do marcador de condição', () => {
   it('indefeso → helpless + deslocamento à metade', () => {
     expect(conditionEffect('helpless')).toEqual({ penalty: 10, halfSpeed: true, helpless: true });
   });
+});
+
+// ─── Armadura na Defesa de Reflexos ─────────────────────────────────────────
+
+describe('calcArmoredReflexLevel — armadura na Def. Reflexos', () => {
+  it('sem talentos: bônus da armadura substitui o nível', () =>
+    expect(calcArmoredReflexLevel({ level: 7, armorRef: 5 })).toBe(5));
+  it('Defesa Blindada: maior entre nível e armadura', () => {
+    expect(calcArmoredReflexLevel({ level: 7, armorRef: 5, armoredDefense: true })).toBe(7);
+    expect(calcArmoredReflexLevel({ level: 3, armorRef: 5, armoredDefense: true })).toBe(5);
+  });
+  it('Aprimorada: máx(nível + ½ armadura, armadura)', () => {
+    expect(calcArmoredReflexLevel({ level: 7, armorRef: 5, improvedArmoredDefense: true })).toBe(9);
+    expect(calcArmoredReflexLevel({ level: 1, armorRef: 10, improvedArmoredDefense: true })).toBe(10);
+  });
+});
+
+// ─── Ataque e dano de armas ─────────────────────────────────────────────────
+
+describe('calcAttackBonus — jogada de ataque', () => {
+  it('BAB +3, DES +2, proficiente → +5', () =>
+    expect(calcAttackBonus({ bab: 3, abilityMod: 2 })).toBe(5));
+  it('sem proficiência → −5', () =>
+    expect(calcAttackBonus({ bab: 3, abilityMod: 2, proficient: false })).toBe(0));
+  it('Foco em Arma → +1', () =>
+    expect(calcAttackBonus({ bab: 3, abilityMod: 2, focus: true })).toBe(6));
+  it('condição −2 e penalidade de armadura −5 entram subtraindo', () =>
+    expect(calcAttackBonus({ bab: 3, abilityMod: 2, condPenalty: 2, armorPen: 5 })).toBe(-2));
+  it('misc soma', () =>
+    expect(calcAttackBonus({ bab: 3, abilityMod: 2, misc: 1 })).toBe(6));
+});
+
+describe('calcWeaponDamageBonus — bônus de dano da arma', () => {
+  it('à distância: só ½ nível', () =>
+    expect(calcWeaponDamageBonus({ charLevel: 7, strMod: 4 })).toBe(3));
+  it('corpo-a-corpo 1 mão: ½ nível + FOR', () =>
+    expect(calcWeaponDamageBonus({ charLevel: 7, strMod: 4, melee: true })).toBe(7));
+  it('corpo-a-corpo 2 mãos: ½ nível + 2×FOR', () =>
+    expect(calcWeaponDamageBonus({ charLevel: 7, strMod: 4, melee: true, twoHanded: true })).toBe(11));
+  it('FOR negativa dobra para baixo em 2 mãos (regra)', () =>
+    expect(calcWeaponDamageBonus({ charLevel: 2, strMod: -1, melee: true, twoHanded: true })).toBe(-1));
 });
 
 // ─── Barra de PV e Retomar o Fôlego (pág. 153) ─────────────────────────────

@@ -6,7 +6,9 @@ import { ALL_FEATS } from '../Feats/index.js';
 import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
-import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcHpBarState, calcSecondWindHeal } from '../src/logic/calculations.js';
+import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcArmoredReflexLevel, calcAttackBonus, calcWeaponDamageBonus, calcHpBarState, calcSecondWindHeal } from '../src/logic/calculations.js';
+import { ALL_ARMOR, TIER_SPEED } from '../Armor/index.js';
+import { ALL_WEAPONS, WEAPON_GROUPS } from '../Weapons/index.js';
 import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_LOCO_MODS, DROID_ARMOR, DROID_BUDGET } from '../Species/droide.js';
 import { droidAbilityAdj, droidItemCost, droidSystemsTotal, droidBestSpeed, droidArmorInfo, droidBestUnarmedDamage } from '../src/logic/droid.js';
 import { ALL_EQUIPMENT } from '../Equipment/index.js';
@@ -228,6 +230,33 @@ function buildWeapons() {
   for (let i = 0; i < WEAPONS_COUNT; i++) {
     const block = document.createElement('div');
     block.className = 'weapon-block';
+
+    // Select do catálogo (Tabelas 8-3/8-4); '' = modo manual (inputs livres).
+    const selRow = document.createElement('div');
+    selRow.className = 'weapon-sel-row';
+    const sel = document.createElement('select');
+    sel.className = 'field-input';
+    sel.id = `wpn${i}-sel`;
+    sel.dataset.key = `wpn${i}-sel`;
+    const optManual = document.createElement('option');
+    optManual.value = '';
+    optManual.textContent = '— MANUAL / VAZIO —';
+    sel.appendChild(optManual);
+    const byGroup = {};
+    ALL_WEAPONS.forEach((w, idx) => (byGroup[w.group] ||= []).push([idx, w]));
+    Object.entries(byGroup).forEach(([group, items]) => {
+      const og = document.createElement('optgroup');
+      og.label = group.toUpperCase();
+      items.forEach(([idx, w]) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = `${w.name}${w.damage && w.damage !== '—' ? ` — ${w.damage}` : ''}`;
+        og.appendChild(opt);
+      });
+      sel.appendChild(og);
+    });
+    selRow.appendChild(sel);
+    block.appendChild(selRow);
 
     const cols = [
       { label: 'ARMA',      key: `wpn${i}-name`,   type: 'text',   cls: '' },
@@ -563,6 +592,75 @@ function initEquipCatalog() {
   });
 }
 
+// Popula o select de armadura (Tabela 8-7) com optgroups por categoria,
+// no mesmo padrão de initEquipCatalog.
+function initArmorCatalog() {
+  const sel = document.getElementById('armor-sel');
+  if (!sel) return;
+  const byTier = {};
+  ALL_ARMOR.forEach((a, i) => (byTier[a.tier] ||= []).push([i, a]));
+  Object.entries(byTier).forEach(([tier, items]) => {
+    const og = document.createElement('optgroup');
+    og.label = `Armaduras ${tier[0].toUpperCase()}${tier.slice(1)}`;
+    items.forEach(([i, a]) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${a.name} — REF +${a.ref}${a.fort ? ` · FORT +${a.fort}` : ''} · ${a.cost ?? '—'} cr`;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+  // Preenche a linha antes do listener global de change rodar o recalcAll.
+  sel.addEventListener('change', syncArmorRow);
+}
+
+// Armadura vestida escolhida no catálogo, ou montada dos campos manuais.
+// tier null (manual) = sem penalidade e tratado como proficiente.
+function getWornArmor() {
+  const sel = document.getElementById('armor-sel');
+  if (!sel || sel.value === '') return null;
+  if (sel.value === 'manual') {
+    const ref = numVal('armor-ref-bonus');
+    if (!ref) return null; // manual sem bônus REF = sem armadura efetiva
+    return {
+      name: getVal('armor-worn') || 'Armadura', tier: null, ref,
+      fort: numVal('armor-fort-bonus'), maxDex: numVal('armor-max-dex', 99),
+      penalty: 0, weight: 0,
+    };
+  }
+  return ALL_ARMOR[parseInt(sel.value, 10)] || null;
+}
+
+// Armadura que efetivamente conta nas defesas/perícias: dróides não acumulam
+// embutida + vestida (Cap. 11) — vale a de maior bônus REF.
+function getActiveArmor() {
+  const worn  = getWornArmor();
+  const built = isDroid() ? droidArmorInfo(droidSystems) : null;
+  if (worn && built) return worn.ref >= built.ref ? worn : built;
+  return worn || built;
+}
+
+function armorNonProficient(armor) {
+  return !!(armor && armor.tier && !characterHasFeat(`Proficiência com Armaduras (${armor.tier})`));
+}
+
+// Modo catálogo: preenche e tranca os campos da armor-row (idempotente).
+// Modo manual/sem armadura: destranca e não toca nos valores.
+function syncArmorRow() {
+  const sel = document.getElementById('armor-sel');
+  if (!sel) return;
+  const catalog = sel.value !== '' && sel.value !== 'manual';
+  const armor = catalog ? ALL_ARMOR[parseInt(sel.value, 10)] : null;
+  const fields = ['armor-worn', 'armor-ref-bonus', 'armor-fort-bonus', 'armor-max-dex', 'armor-speed'];
+  fields.forEach(id => { const el = document.getElementById(id); if (el) el.readOnly = catalog; });
+  if (!armor) return;
+  setVal('armor-worn', armor.name);
+  setVal('armor-ref-bonus', armor.ref);
+  setVal('armor-fort-bonus', armor.fort || '');
+  setVal('armor-max-dex', armor.maxDex);
+  setVal('armor-speed', TIER_SPEED[armor.tier] ? '6→4 · 4→3 qdr.' : '—');
+}
+
 // Peso total carregado (soma da tabela) e Capacidade de Carga (FOR² × 0,5 ×
 // fator de tamanho; Pernas Extras de dróide +50%). Sistemas embutidos de
 // dróide não contam no peso (Cap. 11).
@@ -576,6 +674,15 @@ function recalcCarrying() {
     for (let i = 0; i < EQUIPMENT_ROWS; i++) {
       total += parseFloat(document.getElementById(`eq-${col}-wt-${i}`)?.value) || 0;
     }
+  }
+
+  // Armadura vestida pesa (Tabela 8-7); a embutida de dróide não conta (Cap. 11).
+  total += getWornArmor()?.weight || 0;
+
+  // Armas escolhidas no catálogo pesam (Tabelas 8-3/8-4).
+  for (let i = 0; i < WEAPONS_COUNT; i++) {
+    const v = document.getElementById(`wpn${i}-sel`)?.value;
+    if (v) total += ALL_WEAPONS[parseInt(v, 10)]?.weight || 0;
   }
 
   const str = numVal('str-score', 10);
@@ -2917,29 +3024,37 @@ function recalcDefenses(mods) {
   // ganham +1 de tamanho na Defesa de Reflexos.
   const droidRefBonus = isDroid() ? (DROID_SIZES[activeDroidSize]?.refBonus || 0) : 0;
 
-  // Armadura embutida de dróide (Tabela 11-6): o bônus de armadura entra na
-  // Reflexos NO LUGAR do nível heróico; Defesa Blindada usa o maior dos dois e
-  // a Aprimorada usa nível + ½ armadura se maior (ambas exigem proficiência).
-  const droidArmor = isDroid() ? droidArmorInfo(droidSystems) : null;
+  // Armadura ativa (embutida de dróide OU vestível — Cap. 11: não acumulam):
+  // o bônus de armadura entra na Reflexos NO LUGAR do nível heróico; Defesa
+  // Blindada usa o maior dos dois e a Aprimorada usa nível + ½ armadura se
+  // maior (ambas exigem proficiência). Vestíveis dão bônus de equipamento na
+  // Fortitude — perdido sem proficiência (pág. 137), junto com os demais bônus.
+  const activeArmor = getActiveArmor();
   let armorLevelPart = null; // substitui `level` na Reflexos quando há armadura
   let armorNote = '';
-  if (droidArmor) {
-    const proficient = characterHasFeat(`Proficiência com Armaduras (${droidArmor.tier})`);
+  let armorFort = 0;
+  if (activeArmor) {
+    const proficient = !armorNonProficient(activeArmor);
+    armorLevelPart = calcArmoredReflexLevel({
+      level: heroicLevel, armorRef: activeArmor.ref,
+      armoredDefense: proficient && hasTalent('armoredDefense'),
+      improvedArmoredDefense: proficient && hasTalent('armoredDefenseImproved'),
+    });
+    armorFort = proficient ? (activeArmor.fort || 0) : 0;
     if (proficient && hasTalent('armoredDefenseImproved')) {
-      armorLevelPart = Math.max(heroicLevel + Math.floor(droidArmor.ref / 2), droidArmor.ref);
-      armorNote = `Armadura ${droidArmor.name}: nível + ½ armadura (Defesa Blindada Aprimorada)`;
+      armorNote = `Armadura ${activeArmor.name}: nível + ½ armadura (Defesa Blindada Aprimorada)`;
     } else if (proficient && hasTalent('armoredDefense')) {
-      armorLevelPart = Math.max(heroicLevel, droidArmor.ref);
-      armorNote = `Armadura ${droidArmor.name}: maior entre nível e armadura (Defesa Blindada)`;
+      armorNote = `Armadura ${activeArmor.name}: maior entre nível e armadura (Defesa Blindada)`;
     } else {
-      armorLevelPart = droidArmor.ref;
-      armorNote = `Armadura ${droidArmor.name}: bônus +${droidArmor.ref} no lugar do nível heróico`;
+      armorNote = `Armadura ${activeArmor.name}: bônus +${activeArmor.ref} no lugar do nível heróico`
+        + (proficient ? '' : ' (sem proficiência: bônus de equipamento perdidos)');
     }
   }
 
   const defMap = [
     { name: 'fort', abilityKey: isDroid() ? 'str' : 'con', autoId: 'fort-ability', totalId: 'fort-total',
-      lvId: 'fort-level-bonus', clsAutoId: 'fort-class-auto', miscId: 'fort-misc', clsBonus: classDef.fort },
+      lvId: 'fort-level-bonus', clsAutoId: 'fort-class-auto', miscId: 'fort-misc', clsBonus: classDef.fort,
+      equipBonus: armorFort },
     { name: 'ref',  abilityKey: 'dex', autoId: 'ref-ability',  totalId: 'ref-total', sizeBonus: droidRefBonus,
       lvId: 'ref-level-bonus',  clsAutoId: 'ref-class-auto',  miscId: 'ref-misc',  clsBonus: classDef.ref  },
     { name: 'will', abilityKey: 'wis', autoId: 'will-ability', totalId: 'will-total',
@@ -2965,8 +3080,9 @@ function recalcDefenses(mods) {
       // mod. de DES ao Bônus Máximo de Destreza da armadura.
       const armored  = d.name === 'ref' && armorLevelPart !== null;
       const level    = armored ? armorLevelPart : heroicLevel;
-      const effMod   = armored ? Math.min(abilMod, droidArmor.maxDex) : abilMod;
-      const total = calcDefense({ level, classBonuses: [d.clsBonus], abilityMod: effMod, misc }) + sizeBonus;
+      const effMod   = armored ? Math.min(abilMod, activeArmor.maxDex) : abilMod;
+      const equip    = d.equipBonus || 0;
+      const total = calcDefense({ level, classBonuses: [d.clsBonus], abilityMod: effMod, misc }) + sizeBonus + equip;
       if (totalEl) {
         totalEl.textContent = total - condPenalty;
         // Guarda o valor base (sem penalidade de condição) p/ o Limite de Dano.
@@ -2978,8 +3094,9 @@ function recalcDefenses(mods) {
         if (sizeBonus > 0)   notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
         if (armored) {
           notes.push(armorNote);
-          if (effMod < abilMod) notes.push(`Mod. de DES limitado a +${droidArmor.maxDex} pela armadura`);
+          if (effMod < abilMod) notes.push(`Mod. de DES limitado a +${activeArmor.maxDex} pela armadura`);
         }
+        if (equip > 0) notes.push(`Inclui +${equip} de equipamento (armadura ${activeArmor.name})`);
         totalEl.title = notes.join(' · ');
       }
     } else {
@@ -2997,11 +3114,11 @@ function recalcSkills(mods) {
   const halfLevel = Math.floor(numVal('total-level', 1) / 2);
   const condPenalty = getConditionEffect().penalty;
 
-  // Armadura embutida de dróide: penalidade de armadura (−2/−5/−10) nas
-  // perícias marcadas com *, a menos que tenha a Proficiência da categoria.
-  const droidArmor = isDroid() ? droidArmorInfo(droidSystems) : null;
-  const armorPen = (droidArmor && !characterHasFeat(`Proficiência com Armaduras (${droidArmor.tier})`))
-    ? droidArmor.penalty : 0;
+  // Penalidade de armadura (−2/−5/−10) nas perícias marcadas com *, a menos
+  // que tenha a Proficiência da categoria — vale para a armadura embutida de
+  // dróide E para a vestível (Tabela 8-7). Modo manual (tier null) não penaliza.
+  const activeArmor = getActiveArmor();
+  const armorPen = armorNonProficient(activeArmor) ? activeArmor.penalty : 0;
   // Conjunto de Sensores Aprimorados: +2 de equipamento em Percepção.
   const sensorBonus = (isDroid() && droidSystems.some(s => s.cat === 'acc' && s.id === 'sensores')) ? 2 : 0;
 
@@ -3054,7 +3171,7 @@ function recalcSkills(mods) {
     const notes = [];
     if (condPenalty > 0)   notes.push(`Inclui −${condPenalty} da condição`);
     if (sizeBonus > 0)     notes.push(`Inclui +${sizeBonus} de tamanho (dróide Pequeno)`);
-    if (skillArmorPen > 0) notes.push(`Inclui −${skillArmorPen} de penalidade da armadura embutida (sem Proficiência)`);
+    if (skillArmorPen > 0) notes.push(`Inclui −${skillArmorPen} de penalidade de armadura (sem Proficiência)`);
     if (equipBonus > 0)    notes.push(`Inclui +${equipBonus} de equipamento (Sensores Aprimorados)`);
     totalEl.title = notes.join(' · ');
   });
@@ -3062,6 +3179,80 @@ function recalcSkills(mods) {
 
 function getExtraSkillAbility(index) {
   return 'str';
+}
+
+// Junta o dado de dano da arma com o bônus calculado ('2d6/2d6' vira
+// '2d6+4/2d6+4'; 'Especial'/'—' ficam como estão).
+function fmtWeaponDamage(dice, bonus) {
+  if (!dice || !/\d+d\d+/.test(dice)) return dice || '';
+  const suffix = bonus > 0 ? `+${bonus}` : bonus < 0 ? `${bonus}` : '';
+  return dice.split('/').map(d => d.trim() + suffix).join('/');
+}
+
+// ATQ e DANO automáticos das linhas de arma em modo catálogo (SWSE pág. 145).
+// Modo manual (select vazio) não é tocado — comportamento antigo preservado.
+function recalcWeapons(mods) {
+  const bab         = getCharBAB();
+  const charLevel   = getCharLevel() || numVal('total-level', 1);
+  const condPenalty = getConditionEffect().penalty;
+  const activeArmor = getActiveArmor();
+  const armorPen    = armorNonProficient(activeArmor) ? activeArmor.penalty : 0;
+
+  for (let i = 0; i < WEAPONS_COUNT; i++) {
+    const sel = document.getElementById(`wpn${i}-sel`);
+    if (!sel) continue;
+    const catalog = sel.value !== '';
+    ['name', 'atk', 'dmg', 'crit', 'rof', 'type'].forEach(f => {
+      const el = document.getElementById(`wpn${i}-${f}`);
+      if (el) el.readOnly = catalog;
+    });
+    const atkEl = document.getElementById(`wpn${i}-atk`);
+    if (!catalog) {
+      if (atkEl) { atkEl.title = ''; atkEl.classList.remove('condition-penalized'); }
+      continue;
+    }
+
+    const w = ALL_WEAPONS[parseInt(sel.value, 10)];
+    if (!w) continue;
+
+    const groupInfo  = WEAPON_GROUPS[w.group];
+    const proficient = characterHasFeat(groupInfo.feat);
+    const focus      = characterHasFeat(groupInfo.focus);
+    const abilityKey = w.melee ? 'str' : 'dex';
+    const abilityMod = mods[abilityKey] ?? 0;
+    const twoHanded  = w.melee && w.size === 'Grande';
+
+    const atk = calcAttackBonus({ bab, abilityMod, focus, proficient, condPenalty, armorPen });
+    const dmgBonus = calcWeaponDamageBonus({ charLevel, strMod: mods.str ?? 0, melee: w.melee, twoHanded });
+
+    // Desarmado: dróide usa o melhor anexo (Tabela 11-4); orgânico usa o dado
+    // pelo tamanho (Médio 1d4, Pequeno 1d3 — Tabela 8-3).
+    let dice = w.damage;
+    if (w.name === 'Desarmado') {
+      dice = isDroid()
+        ? (droidBestUnarmedDamage(droidSystems, activeDroidSize) || '1')
+        : ((activeSpeciesKey && SPECIES_DATA[activeSpeciesKey]?.size) === 'pequeno' ? '1d3' : '1d4');
+    }
+
+    setVal(`wpn${i}-name`, w.name);
+    setVal(`wpn${i}-atk`,  atk);
+    setVal(`wpn${i}-dmg`,  fmtWeaponDamage(dice, dmgBonus));
+    setVal(`wpn${i}-crit`, '20');
+    setVal(`wpn${i}-rof`,  w.rof || '—');
+    setVal(`wpn${i}-type`, w.type);
+
+    if (atkEl) {
+      const parts = [`BAB ${fmtMod(bab)}`, `${abilityKey.toUpperCase()} ${fmtMod(abilityMod)}`];
+      if (focus) parts.push('Foco em Arma +1');
+      if (!proficient) parts.push('sem proficiência −5');
+      if (condPenalty) parts.push(`condição −${condPenalty}`);
+      if (armorPen) parts.push(`armadura −${armorPen}`);
+      atkEl.title = parts.join(' · ')
+        + (w.stun ? ` · Atordoamento: ${w.stun}` : '')
+        + (twoHanded ? ' · duas mãos (2×FOR no dano)' : '');
+      atkEl.classList.toggle('condition-penalized', condPenalty > 0 || armorPen > 0 || !proficient);
+    }
+  }
 }
 
 // Limite de Dano (SWSE, pág. 28/154) = Defesa de Fortitude + modificador de
@@ -3140,11 +3331,22 @@ function recalcSpeed() {
 
   const { halfSpeed } = getConditionEffect();
   const base = parseInt(cleaned, 10);
-  if (halfSpeed && !isNaN(base)) {
-    eff.textContent = `→ ${Math.floor(base / 2)} sq`;
+  // Armadura vestida média/pesada reduz o deslocamento pela coluna da Tabela
+  // 8-7 (6→4, 4→3). Embutida de dróide não reduz (Cap. 11).
+  const worn = getWornArmor();
+  const armorSpeed = (worn && worn.tier && TIER_SPEED[worn.tier]) ? TIER_SPEED[worn.tier][base] : null;
+  let effective = armorSpeed ?? base;
+  if (halfSpeed && !isNaN(effective)) effective = Math.floor(effective / 2);
+  if (!isNaN(base) && effective !== base) {
+    eff.textContent = `→ ${effective} sq`;
+    eff.title = [
+      armorSpeed != null ? `Armadura ${worn.name} (${worn.tier})` : '',
+      halfSpeed ? 'condição −10' : '',
+    ].filter(Boolean).join(' · ');
     eff.classList.add('active');
   } else {
     eff.textContent = '';
+    eff.title = '';
     eff.classList.remove('active');
   }
 }
@@ -3254,9 +3456,11 @@ function useSecondWind() {
 }
 
 function recalcAll() {
+  syncArmorRow(); // tranca/preenche a armor-row conforme o modo (cobre restore/import)
   const mods = recalcAbilityMods();
   recalcDefenses(mods);
   recalcSkills(mods);
+  recalcWeapons(mods);
   recalcConditionEffects();
   recalcSpeed();
   recalcDamageBonus();
@@ -3741,6 +3945,7 @@ document.addEventListener('DOMContentLoaded', () => {
   buildDarkSideTrack();
   buildEquipmentTable();
   initEquipCatalog();
+  initArmorCatalog();
   buildSimpleList('languages-container',    'lang',   LANGUAGES_COUNT,    'lang-line',    '');
   buildClassSection();
   buildTalentsDisplay();
