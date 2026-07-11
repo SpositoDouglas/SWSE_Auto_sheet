@@ -6,7 +6,7 @@ import { ALL_FEATS } from '../Feats/index.js';
 import { ALL_FORCE_POWERS } from '../ForcePowers/index.js';
 import { ALL_FORCE_TALENTS } from '../ForceTalents/index.js';
 import { ALL_FORCE_TECHNIQUES, ALL_FORCE_SECRETS } from '../ForceTechniques/index.js';
-import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcArmoredReflexLevel, calcAttackBonus, calcWeaponDamageBonus } from '../src/logic/calculations.js';
+import { calcMod, calcDefense, calcSkill, calcHpPerLevel, calcHpLevel1, calcMulticlassBAB, calcDamageBonus, calcDamageThreshold, calcForcePoints, conditionEffect, calcArmoredReflexLevel, calcAttackBonus, calcWeaponDamageBonus, calcHpBarState, calcSecondWindHeal } from '../src/logic/calculations.js';
 import { ALL_ARMOR, TIER_SPEED } from '../Armor/index.js';
 import { ALL_WEAPONS, WEAPON_GROUPS } from '../Weapons/index.js';
 import { SPECIES_DROIDE, DROID_DEGREES, DROID_SIZES, DROID_LOCOMOTION, DROID_APPENDAGES, DROID_ACCESSORIES, DROID_LOCO_MODS, DROID_ARMOR, DROID_BUDGET } from '../Species/droide.js';
@@ -19,6 +19,12 @@ import { carryingCapacity, SIZE_CARRY_FACTOR } from '../src/logic/equipment.js';
 // ============================================================
 
 const LS_KEY = 'swse-character-sheet';
+
+// Aptidões renomeadas no dedupe (fichas antigas podem ter a grafia velha).
+const RENAMED_FEATS = {
+  'Lingüista': 'Linguista',
+  'Tiro à Queima Roupa': 'Tiro à Queima-Roupa',
+};
 
 // ── Tooltip global (hover + pin ao clicar) ────────────────────────────────────
 
@@ -527,15 +533,19 @@ function adjustCredits(delta) {
   el.value = (parseInt(el.value, 10) || 0) + delta;
 }
 
-// Popula o dropdown do catálogo de equipamento (Tabela 8-8), agrupado por
-// categoria, e liga o botão de adicionar.
-function initEquipCatalog() {
+// Popula o dropdown do catálogo (Tabela 8-8), agrupado por categoria,
+// opcionalmente filtrado por texto (sem acento/caixa).
+function populateEquipCatalog(query = '') {
   const sel = document.getElementById('equip-catalog-sel');
-  const btn = document.getElementById('equip-add-btn');
-  if (!sel || !btn) return;
-
+  if (!sel) return;
+  const normBusca = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const q = normBusca(query.trim());
+  sel.innerHTML = '<option value="">— ADICIONAR DO CATÁLOGO (Tabela 8-8) —</option>';
   const byCat = {};
-  ALL_EQUIPMENT.forEach((item, i) => (byCat[item.category] ||= []).push([i, item]));
+  ALL_EQUIPMENT.forEach((item, i) => {
+    if (q && !normBusca(item.name).includes(q)) return;
+    (byCat[item.category] ||= []).push([i, item]);
+  });
   Object.entries(byCat).forEach(([cat, items]) => {
     const og = document.createElement('optgroup');
     og.label = cat;
@@ -547,6 +557,18 @@ function initEquipCatalog() {
     });
     sel.appendChild(og);
   });
+}
+
+// Popula o dropdown do catálogo de equipamento (Tabela 8-8), agrupado por
+// categoria, e liga o botão de adicionar.
+function initEquipCatalog() {
+  const sel = document.getElementById('equip-catalog-sel');
+  const btn = document.getElementById('equip-add-btn');
+  if (!sel || !btn) return;
+
+  populateEquipCatalog();
+  document.getElementById('equip-catalog-filter')?.addEventListener('input', e =>
+    populateEquipCatalog(e.target.value));
 
   btn.addEventListener('click', () => {
     if (sel.value === '') return;
@@ -1741,6 +1763,7 @@ function confirmLevelUp() {
   const hpMax = hpByLevel.reduce((s, e) => s + e.total, 0);
   const hpMaxEl = document.getElementById('hp-max');
   if (hpMaxEl) hpMaxEl.value = hpMax;
+  updateHpBar();
 
   pendingLevelUp = null;
   document.getElementById('hp-roll-panel').style.display = 'none';
@@ -1792,6 +1815,7 @@ function undoLastLevel() {
   if (hpMaxEl) {
     hpMaxEl.value = hpByLevel.length ? hpByLevel.reduce((s, e) => s + e.total, 0) : '';
   }
+  updateHpBar();
 
   buildClassSection();
   buildTalentsDisplay();
@@ -1856,6 +1880,51 @@ function updateXpStatus() {
 
   statusEl.innerHTML =
     `<span class="xp-status-item">${benefitHtml}</span>` + nextHtml + prompt;
+}
+
+// ---- Escolhas pendentes (pós-level-up / espécie) ----
+
+// Agrega tudo que ficou por escolher: talentos, aptidões (bônus/nível/espécie),
+// poderes, técnicas/segredos da Força e a rolagem de PV em aberto.
+function getPendingChoices() {
+  const items = [];
+  getPendingTalentSlots().forEach(s =>
+    items.push({ label: `Talento — ${ALL_CLASSES[s.classKey]?.name || s.classKey}`, target: 'talents-display' }));
+  getPendingBonusFeatSlots().forEach(s =>
+    items.push({ label: `Aptidão bônus — ${ALL_CLASSES[s.classKey]?.name || s.classKey}`, target: 'class-bonus-feats-display' }));
+  getPendingLevelFeatSlots().forEach(s =>
+    items.push({ label: `Aptidão do nível ${s.charLevel}º`, target: 'extra-feats-display' }));
+
+  const sp = activeSpeciesKey ? SPECIES_DATA[activeSpeciesKey] : null;
+  (sp?.choiceFeats || []).forEach(cf => {
+    const done = acquiredTalents.some(t => t.treeKey === '__speciesFeat__' && t.slotName === cf.name);
+    if (!done) items.push({ label: `${cf.name} (${sp.name})`, target: 'extra-feats-display' });
+  });
+
+  const fp = getForcePowerSlots();
+  if (fp.total > acquiredForcePowers.length)
+    items.push({ label: `Poder da Força (${acquiredForcePowers.length}/${fp.total})`, target: 'force-powers-container' });
+
+  const ft = getForceTechSlots();
+  if (ft.techniques > acquiredForceTechniques.length)
+    items.push({ label: 'Técnica da Força', target: 'force-tech-display' });
+  if (ft.secrets > acquiredForceSecrets.length)
+    items.push({ label: 'Segredo da Força', target: 'force-tech-display' });
+
+  if (pendingLevelUp) items.push({ label: 'Rolagem de PV do novo nível', target: 'hp-roll-panel' });
+  return items;
+}
+
+function updatePendingBadge() {
+  const badge = document.getElementById('pending-badge');
+  if (!badge) return;
+  const items = getPendingChoices();
+  badge.hidden = items.length === 0;
+  if (!items.length) return;
+  const s = items.length > 1 ? 's' : '';
+  badge.textContent = `⚠ ${items.length} escolha${s} pendente${s}`;
+  badge.title = items.map(i => `• ${i.label}`).join('\n');
+  badge.dataset.target = items[0].target;
 }
 
 function renderClassTraits() {
@@ -3332,6 +3401,60 @@ function recalcForcePoints() {
   }
 }
 
+// ---- Barra de PV + Retomar o Fôlego (pág. 153) ----
+
+// Ocorrências adquiridas de uma aptidão (conta repetições de multiSelect,
+// ex.: Retomar o Fôlego Extra). Não vê aptidões de texto livre.
+function countAcquiredFeat(name) {
+  return acquiredTalents.filter(t =>
+    ['__bonusFeat__', '__levelFeat__', '__speciesFeat__'].includes(t.treeKey) &&
+    t.talentId === name).length;
+}
+
+function getSecondWindMax() {
+  return 1 + countAcquiredFeat('Retomar o Fôlego Extra');
+}
+
+function updateHpBar() {
+  const bar  = document.getElementById('hp-bar');
+  const fill = document.getElementById('hp-bar-fill');
+  const text = document.getElementById('hp-bar-text');
+  if (!bar || !fill) return;
+
+  const cur = numVal('hp-current', NaN);
+  const max = numVal('hp-max', 0);
+  const { pct, state } = calcHpBarState(cur, max);
+  fill.style.width = `${pct}%`;
+  bar.dataset.state = state;
+  if (text) text.textContent = state === 'empty' ? '—' : `${cur} / ${max}`;
+
+  // Retomar o Fôlego: dróides (Não-vivente) não usam; inconsciente (PV ≤ 0)
+  // não pode agir; demais condições: PV ≤ metade e usos do dia disponíveis.
+  const row = document.getElementById('second-wind-row');
+  if (!row) return;
+  row.style.display = isDroid() ? 'none' : '';
+  const used    = numVal('second-wind-used', 0);
+  const maxUses = getSecondWindMax();
+  const btn   = document.getElementById('second-wind-btn');
+  const count = document.getElementById('second-wind-count');
+  if (count) count.textContent = `${used}/${maxUses} hoje`;
+  if (btn) {
+    btn.disabled = state === 'empty' || cur <= 0 ||
+      cur > Math.floor(max / 2) || used >= maxUses;
+  }
+}
+
+function useSecondWind() {
+  const cur  = numVal('hp-current', 0);
+  const max  = numVal('hp-max', 0);
+  const heal = calcSecondWindHeal(max, getAbilityScore('con'));
+  document.getElementById('hp-current').value = Math.min(max, cur + heal);
+  document.getElementById('second-wind-used').value = numVal('second-wind-used', 0) + 1;
+  updateHpBar();
+  scheduleSave();
+  showNotification(`Retomar o Fôlego: +${heal} PV`);
+}
+
 function recalcAll() {
   syncArmorRow(); // tranca/preenche a armor-row conforme o modo (cobre restore/import)
   const mods = recalcAbilityMods();
@@ -3355,6 +3478,8 @@ function recalcAll() {
   buildForceTechDisplay();
   // Nº de caixas do Lado Negro depende do modificador de Sabedoria (24 + mod SAB)
   buildDarkSideTrack();
+  updateHpBar();
+  updatePendingBadge();
 }
 
 // ============================================================
@@ -3449,6 +3574,8 @@ function restoreData(data) {
     classLevels     = data['__classLevels']     ? JSON.parse(data['__classLevels'])     : [];
     hpByLevel       = data['__hpByLevel']       ? JSON.parse(data['__hpByLevel'])       : [];
     acquiredTalents = data['__acquiredTalents'] ? JSON.parse(data['__acquiredTalents']) : [];
+    acquiredTalents = acquiredTalents.map(t =>
+      RENAMED_FEATS[t.talentId] ? { ...t, talentId: RENAMED_FEATS[t.talentId] } : t);
     acquiredForcePowers = data['__acquiredForcePowers'] ? JSON.parse(data['__acquiredForcePowers']) : [];
     acquiredForceTechniques = data['__acquiredForceTechniques'] ? JSON.parse(data['__acquiredForceTechniques']) : [];
     acquiredForceSecrets    = data['__acquiredForceSecrets']    ? JSON.parse(data['__acquiredForceSecrets'])    : [];
@@ -3498,6 +3625,7 @@ function restoreData(data) {
 let saveTimer = null;
 
 function scheduleSave() {
+  updatePendingBadge();
   const dot   = document.getElementById('save-dot');
   const label = document.getElementById('save-label');
 
@@ -3741,6 +3869,7 @@ function bindEvents() {
   // Auto-save on all input changes
   document.addEventListener('input',  e => {
     if (e.target.id === 'xp-total') updateXpStatus(); // feedback ao vivo de progressão
+    if (e.target.id === 'hp-current' || e.target.id === 'hp-max') updateHpBar(); // barra ao vivo
     if (e.target.id !== 'species') scheduleSave();
   });
   document.addEventListener('change', e => { if (e.target.id !== 'species') { recalcAll(); scheduleSave(); } });
@@ -3753,6 +3882,30 @@ function bindEvents() {
     if (e.target === e.currentTarget) e.currentTarget.close();
   });
 
+  // Busca nos modais de escolha (talentos, aptidões, poderes, técnicas —
+  // todos usam #talent-modal e renderizam itens .tm-talent em grupos .tm-tree).
+  const tmSearch = document.getElementById('talent-modal-search');
+  const tmModal  = document.getElementById('talent-modal');
+  if (tmSearch && tmModal) {
+    const normBusca = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    tmSearch.addEventListener('input', () => {
+      const q = normBusca(tmSearch.value.trim());
+      tmModal.querySelectorAll('.tm-talent').forEach(el => {
+        el.style.display = !q || normBusca(el.textContent).includes(q) ? '' : 'none';
+      });
+      // Esconde árvores que ficaram sem nenhum item visível
+      tmModal.querySelectorAll('.tm-tree').forEach(tree => {
+        const any = [...tree.querySelectorAll('.tm-talent')].some(t => t.style.display !== 'none');
+        tree.style.display = any ? '' : 'none';
+      });
+    });
+    // Fechar (clique, ✕ ou Esc) limpa a busca — o modal sempre reabre completo
+    tmModal.addEventListener('close', () => {
+      tmSearch.value = '';
+      tmModal.querySelectorAll('.tm-talent, .tm-tree').forEach(el => { el.style.display = ''; });
+    });
+  }
+
   // Toolbar buttons
   document.getElementById('btn-export').addEventListener('click', exportCharacter);
   document.getElementById('btn-import').addEventListener('click', () => {
@@ -3762,6 +3915,24 @@ function bindEvents() {
     if (e.target.files[0]) importCharacter(e.target.files[0]);
   });
   document.getElementById('btn-new').addEventListener('click', newCharacter);
+
+  // Badge de pendências: clique leva ao primeiro painel com escolha em aberto
+  document.getElementById('pending-badge')?.addEventListener('click', () => {
+    const badge = document.getElementById('pending-badge');
+    const target = document.getElementById(badge?.dataset.target || '');
+    if (!target) return;
+    document.querySelector('.tab-btn[data-tab="main"]')?.click(); // painéis ficam na aba principal
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // Retomar o Fôlego
+  document.getElementById('second-wind-btn')?.addEventListener('click', useSecondWind);
+  document.getElementById('second-wind-reset')?.addEventListener('click', () => {
+    document.getElementById('second-wind-used').value = 0;
+    updateHpBar();
+    scheduleSave();
+    showNotification('Novo dia: usos de Retomar o Fôlego restaurados.');
+  });
 }
 
 // ============================================================

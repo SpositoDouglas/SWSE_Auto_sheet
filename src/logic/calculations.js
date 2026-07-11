@@ -175,3 +175,23 @@ export function conditionEffect(condition) {
     default:         return { penalty: 0,  halfSpeed: false, helpless: false };
   }
 }
+
+// Estado da barra de PV. 'warn' = PV ≤ metade do máximo (zona elegível a
+// Retomar o Fôlego, pág. 153); 'crit' = PV ≤ ¼; 'out' = 0 ou menos.
+export function calcHpBarState(current, max) {
+  if (!max || max <= 0 || current === null || Number.isNaN(current)) {
+    return { pct: 0, state: 'empty' };
+  }
+  const pct = Math.max(0, Math.min(100, (current / max) * 100));
+  const state = current <= 0 ? 'out'
+    : pct <= 25 ? 'crit'
+    : pct <= 50 ? 'warn'
+    : 'ok';
+  return { pct, state };
+}
+
+// Cura de Retomar o Fôlego (pág. 153): o maior entre ¼ do PV máximo
+// (arredondado para baixo) e o valor de Constituição.
+export function calcSecondWindHeal(hpMax, conScore) {
+  return Math.max(Math.floor(hpMax / 4), conScore || 0);
+}

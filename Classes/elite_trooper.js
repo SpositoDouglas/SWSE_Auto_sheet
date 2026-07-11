@@ -16,7 +16,7 @@ export const CLASS_ELITE_TROOPER = {
       'Artes Marciais I',
       'Proficiência com Armaduras (leves)',
       'Proficiência com Armaduras (médias)',
-      'Tiro à Queima Roupa',
+      'Tiro à Queima-Roupa',
     ],
     notes: ['Ao menos um talento das árvores de Especialista em Armaduras, Comando ou Especialista em Armas'],
   },

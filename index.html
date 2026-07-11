@@ -23,6 +23,7 @@
         <div class="sw-edition">SAGA EDITION &middot; FICHA DE PERSONAGEM</div>
       </div>
       <div class="header-toolbar">
+        <button class="pending-badge" id="pending-badge" hidden></button>
         <span class="save-dot" id="save-dot"></span>
         <span class="save-label" id="save-label">SALVO</span>
         <button class="tool-btn" id="btn-new">+ NOVO</button>
@@ -210,6 +211,20 @@
                 <div class="hp-max-group">
                   <label class="field-label">PV MÁXIMO</label>
                   <input class="field-input" id="hp-max" data-key="hp-max" type="number" autocomplete="off">
+                </div>
+                <div class="hp-bar" id="hp-bar">
+                  <div class="hp-bar-fill" id="hp-bar-fill"></div>
+                  <span class="hp-bar-text" id="hp-bar-text">—</span>
+                </div>
+                <div class="second-wind-row" id="second-wind-row">
+                  <button type="button" class="second-wind-btn" id="second-wind-btn"
+                          title="PV ≤ metade do máximo: cura o maior entre ¼ do PV máximo e o valor de CON. Uma vez por dia (+1 por Retomar o Fôlego Extra).">
+                    RETOMAR O FÔLEGO
+                  </button>
+                  <span class="second-wind-count" id="second-wind-count">0/1 hoje</span>
+                  <button type="button" class="second-wind-reset" id="second-wind-reset"
+                          title="Novo dia: restaura os usos de Retomar o Fôlego">NOVO DIA</button>
+                  <input type="number" id="second-wind-used" data-key="second-wind-used" hidden>
                 </div>
                 <div class="threshold-group">
                   <label class="field-label">LIMIAR DE DANO</label>
@@ -605,6 +620,8 @@
       <section class="panel equip-table-panel">
         <h2 class="panel-header">EQUIPAMENTO</h2>
         <div class="equip-catalog-row">
+          <input class="field-input" id="equip-catalog-filter" type="search"
+                 placeholder="FILTRAR ITENS..." autocomplete="off" aria-label="Filtrar catálogo">
           <label class="sr-only" for="equip-catalog-sel">Adicionar item do catálogo</label>
           <select class="field-input droid-add-select" id="equip-catalog-sel">
             <option value="">— ADICIONAR DO CATÁLOGO (Tabela 8-8) —</option>
@@ -715,6 +732,8 @@
     <div class="talent-modal-inner">
       <div class="talent-modal-header">
         <h2 class="talent-modal-title" id="talent-modal-title">SELECT TALENT</h2>
+        <input class="talent-modal-search" id="talent-modal-search" type="search"
+               placeholder="BUSCAR..." autocomplete="off" aria-label="Buscar na lista">
         <button class="talent-modal-close" id="talent-modal-close" aria-label="Close">&times;</button>
       </div>
       <div class="talent-modal-body" id="talent-modal-body">
